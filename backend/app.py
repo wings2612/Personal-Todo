@@ -1,4 +1,5 @@
 import json
+import re
 import mimetypes
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,10 +13,11 @@ if str(BASE_DIR) not in sys.path:
 
 from backend.config import FRONTEND_DIR, SERVER_HOST, SERVER_PORT
 from backend.db import get_conn, init_db
-from backend.services.personal_skill import background_image, save_personal_settings
+from backend.services.personal_skill import _decode_background, personal_settings, background_image, save_personal_settings
 from backend.seed import seed_if_empty
 from backend.services import ai_copilot, english, english_review, note_tasks, notifier, planner_service
 from backend.services.math_plan import save_math_plan
+from backend.services.adjustment import parse as parse_adjustment
 
 
 class PlannerHandler(BaseHTTPRequestHandler):
@@ -33,7 +35,7 @@ class PlannerHandler(BaseHTTPRequestHandler):
     def _read_json(self, path: str) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
         # Settings carries the image as Base64 along with the other form fields.
-        limit = 12 * 1024 * 1024 if path == "/api/settings" else 8 * 1024 * 1024
+        limit = 12 * 1024 * 1024 if path in ("/api/settings", "/api/todo", "/api/todo/wallpaper") else 8 * 1024 * 1024
         if not 0 <= length <= limit:
             raise ValueError("请求内容太大")
         if length == 0:
@@ -60,7 +62,26 @@ class PlannerHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         try:
-            if path == "/api/today":
+            if re.fullmatch(r"/api/todo/wallpaper/[0-9]+", path):
+                with get_conn() as conn:
+                    image = conn.execute("SELECT mime,data FROM todo_wallpapers WHERE id=?",
+                                         (int(path.rsplit("/", 1)[1]),)).fetchone()
+                if image is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", image["mime"])
+                self.send_header("Content-Length", str(len(image["data"])))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(image["data"])
+            elif path == "/api/todo":
+                with get_conn() as conn:
+                    row = conn.execute("SELECT revision, payload FROM todo_workspace").fetchone()
+                    personal = personal_settings(conn)
+                    self._send_json({"revision": row["revision"], "state": json.loads(row["payload"]),
+                                     "background": {k: v for k, v in personal.items() if "background" in k}})
+            elif path == "/api/today":
                 self._send_json(planner_service.get_today_dashboard())
             elif path == "/api/horizon":
                 self._send_json(planner_service.get_horizon(days=3))
@@ -97,7 +118,35 @@ class PlannerHandler(BaseHTTPRequestHandler):
         path = parsed.path
         try:
             body = self._read_json(path)
-            if path == "/api/settings":
+            if path == "/api/todo/wallpaper" and self.headers.get_content_type() == "application/json":
+                with get_conn() as conn:
+                    image_id = conn.execute("INSERT INTO todo_wallpapers(mime,data) VALUES (?,?)",
+                                            _decode_background(body["image"])).lastrowid
+                self._send_json({"id": image_id})
+                return
+            if path == "/api/todo/adjust" and self.headers.get_content_type() == "application/json":
+                self._send_json(parse_adjustment(body["text"]))
+                return
+            if path == "/api/todo":
+                if self.headers.get_content_type() != "application/json" or not isinstance(body.get("state"), dict):
+                    raise ValueError("无效的数据格式")
+                with get_conn() as conn:
+                    changed = conn.execute(
+                        "UPDATE todo_workspace SET revision=revision+1,payload=? WHERE revision=?",
+                        (json.dumps(body["state"], ensure_ascii=False), body.get("revision")))
+                    if not changed.rowcount:
+                        raise ValueError("其他窗口已更新，请刷新后重试")
+                    if body.get("prune_wallpapers"):
+                        keep = body["state"].get("gallery", [])
+                        if not isinstance(keep, list) or len(keep) > 50:
+                            raise ValueError("背景数量过多")
+                        marks = ",".join("?" for _ in keep)
+                        conn.execute(f"DELETE FROM todo_wallpapers WHERE id NOT IN ({marks})", keep)
+                    if "background" in body:
+                        save_personal_settings(conn, {k: v for k, v in body["background"].items()
+                                                      if k in ("background_image", "background_fit", "background_opacity")})
+                self._send_json({"revision": body["revision"] + 1})
+            elif path == "/api/settings":
                 self._send_json(planner_service.save_planner_settings(body.get("default_available_hours"), body.get("english_profile"), body.get("personal")))
             elif path == "/api/settings/layout":
                 layout = body.get("layout")
@@ -186,7 +235,7 @@ class PlannerHandler(BaseHTTPRequestHandler):
                 self._send_json({"proposal": res})
             elif path == "/api/notify/test":
                 ok = notifier.send_macos_notification(
-                    title=body.get("title", "Personal Rhythm 提醒测试"),
+                    title=body.get("title", "Personal Todo 提醒测试"),
                     message=body.get("message", "本地提醒模块已就绪，保持节奏与产出。"),
                 )
                 self._send_json({"sent": ok})
@@ -218,7 +267,7 @@ def main():
 
     server = ThreadingHTTPServer((SERVER_HOST, SERVER_PORT), PlannerHandler)
     Thread(target=notifier.run_reminders, daemon=True).start()
-    print(f"Personal Rhythm running at http://{SERVER_HOST}:{SERVER_PORT}")
+    print(f"Personal Todo running at http://{SERVER_HOST}:{SERVER_PORT}")
     print("Press Ctrl+C to stop.")
     try:
         server.serve_forever()

@@ -1,1 +1,1 @@
-# Personal Rhythm backend package
+# Personal Todo backend package

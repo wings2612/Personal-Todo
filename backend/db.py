@@ -56,6 +56,15 @@ def _migrate_existing_db(conn: sqlite3.Connection) -> None:
 def init_db() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
+        # Snapshot pre-Todo databases before the first schema update.
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone() and not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='todo_workspace'"
+        ).fetchone():
+            from tempfile import NamedTemporaryFile
+            from contextlib import closing
+            with NamedTemporaryFile(dir=DATA_DIR, suffix=".db", prefix="before-todo-", delete=False) as backup:
+                with closing(sqlite3.connect(backup.name)) as snapshot:
+                    conn.backup(snapshot)
         schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
         conn.executescript(schema_sql)
         _migrate_existing_db(conn)
