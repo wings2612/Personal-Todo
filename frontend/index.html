@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Rhythm · 本地个人推进系统</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <button type="button" id="btn-change-mascot" class="avatar-ring" title="换一个挽昼表情" aria-label="换一个挽昼表情">
+          <img
+            id="brand-mascot"
+            class="brand-mascot"
+            src="/assets/mascot.gif"
+            alt=""
+            data-fallback="/assets/mascot.png"
+          />
+          <span class="avatar-fallback" aria-hidden="true">✦</span>
+        </button>
+        <div class="brand">
+          <h1>Personal Rhythm</h1>
+          <span class="subtitle">两周周期 · 4 轨道引擎 · 产出导向</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-switch-layout" class="btn btn-ghost" type="button" disabled>切换到桌面版</button>
+        <button id="btn-open-settings" class="btn btn-ghost" type="button">设置</button>
+      </div>
+    </header>
+
+    <!-- 原则 1：随时捕获，只填标题即可进入系统 -->
+    <section class="capture-bar card">
+      <form id="capture-form" class="capture-form">
+        <input
+          id="capture-title"
+          type="text"
+          placeholder="添加任务或 Idea，回车入池"
+          aria-label="任务或 Idea 标题"
+          required
+        />
+        <input id="capture-domain" type="text" placeholder="领域（可选）" aria-label="领域（可选）" />
+        <select id="capture-track">
+          <option value="inbox">Inbox（待归类）</option>
+          <option value="short_term">短期重点</option>
+          <option value="long_term">长期能力</option>
+          <option value="interest">兴趣与生活</option>
+          <option value="idea">Idea 收集池</option>
+        </select>
+        <button type="submit" class="btn btn-primary">+ 收进系统</button>
+      </form>
+    </section>
+
+    <nav class="workspace-nav" aria-label="主导航">
+      <div class="tabs">
+        <button class="tab active" data-tab="today" aria-current="page">今日驾驶舱</button>
+        <button class="tab" data-tab="horizon">近3日预排</button>
+        <button class="tab" data-tab="cycle">两周周期</button>
+        <button class="tab" data-tab="backlog">任务池与 Idea</button>
+        <button class="tab" data-tab="review">产出与复盘</button>
+      </div>
+    </nav>
+
+    <main id="view-container"></main>
+  </div>
+
+  <!-- 右下角看板娘陪伴挂件 -->
+  <aside id="mascot-dock" class="mascot-dock">
+    <div id="mascot-bubble" class="mascot-bubble">
+      <span id="mascot-speech">先确认好真实容量，今天稳稳推进 1~2 件大事就好~</span>
+      <button id="btn-toggle-mascot" class="mascot-close" title="收起/展开">×</button>
+    </div>
+    <button id="mascot-avatar-btn" class="mascot-float-btn" title="挽昼的推进提示（点击切换）" aria-label="切换挽昼的推进提示">
+      <img
+        id="dock-mascot"
+        src="/assets/mascot.gif"
+        alt="推进伙伴"
+        data-fallback="/assets/mascot.png"
+      />
+      <span class="avatar-fallback" aria-hidden="true">✦</span>
+    </button>
+  </aside>
+
+  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-heading">
+    <form id="settings-form" class="modal-form">
+      <h3 id="settings-heading" style="margin:0">设置</h3>
+      <div class="settings-layout">
+        <div class="settings-sidebar" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+          <button type="button" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-panel-general" autofocus>常规</button>
+          <button type="button" id="settings-tab-profile" role="tab" aria-selected="false" aria-controls="settings-panel-profile" tabindex="-1">画像和偏好</button>
+          <button type="button" id="settings-tab-background" role="tab" aria-selected="false" aria-controls="settings-panel-background" tabindex="-1">背景</button>
+        </div>
+        <section class="settings-panel" id="settings-panel-general" role="tabpanel" aria-labelledby="settings-tab-general">
+          <label>
+            每日默认可用时长（小时）
+            <input id="settings-daily-hours" type="number" min="0" max="14" step="0.01" required
+              aria-describedby="settings-hours-help" />
+          </label>
+          <p id="settings-hours-help" class="muted">用于所有沿用默认容量的日期。可在「近 3 日预排」为某天设置例外，也可恢复沿用默认。</p>
+        </section>
+        <section class="settings-panel" id="settings-panel-profile" role="tabpanel" aria-labelledby="settings-tab-profile" hidden>
+          <label>来源
+            <select id="settings-profile-mode"><option value="manual">原版 · 直接填写</option><option value="markdown">导入 Markdown</option></select>
+          </label>
+          <label id="settings-manual-pane">
+            我的画像和偏好
+            <textarea id="settings-manual-profile" rows="4" maxlength="12000" placeholder="如：上午适合专注写论文，下午复习；英语 B1，喜欢摄影，想练让步句。"></textarea>
+          </label>
+          <div id="settings-markdown-pane" hidden>
+            <label>导入 .md 文件<input id="settings-profile-file" type="file" accept=".md,.markdown" /></label>
+            <label>导入内容<textarea id="settings-markdown-profile" rows="4" readonly></textarea></label>
+          </div>
+          <p class="muted">生成日程建议和英语练习时自动参考当前画像。</p>
+        </section>
+        <section class="settings-panel" id="settings-panel-background" role="tabpanel" aria-labelledby="settings-tab-background" hidden>
+          <label>选择图片（最大 8 MB）<input id="settings-background-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+          <div id="settings-background-preview" class="settings-background-preview" aria-label="背景预览"></div>
+          <label>图片不透明度 <output id="settings-opacity-label"></output>
+            <input id="settings-background-opacity" type="range" min="0" max="100" value="35" />
+          </label>
+          <label>适应方式
+            <select id="settings-background-fit">
+              <option value="cover">填满并裁切</option><option value="contain">完整显示</option>
+              <option value="fill">拉伸</option><option value="repeat">平铺</option>
+            </select>
+          </label>
+          <button id="settings-clear-background" type="button" class="btn btn-ghost">恢复默认背景</button>
+        </section>
+      </div>
+      <p id="settings-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="settings-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存设置</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 提前 2-3 天短期安排问询弹窗 -->
+  <dialog id="checkin-dialog" class="modal">
+    <form id="checkin-form" class="modal-form">
+      <div class="row-between">
+        <h3 id="checkin-title" style="margin:0">短期安排问询</h3>
+        <span id="checkin-date-pill" class="badge"></span>
+      </div>
+      <input type="hidden" id="checkin-date" />
+
+      <label>
+        1. 这天是否需要出门？
+        <select id="checkin-going-out">
+          <option value="0">不出门（整块专注时间）</option>
+          <option value="1">要出门 / 通勤</option>
+        </select>
+      </label>
+      <label>
+        出门事项 / 占用说明（可选）
+        <input id="checkin-outing-note" type="text" placeholder="例如：下午去学校见导师，预计占 3 小时" />
+      </label>
+
+      <div class="row-2">
+        <label>
+          2. 真实可用专注小时
+          <input id="checkin-hours" type="number" step="0.01" min="0" max="14" required />
+        </label>
+        <label>
+          预计精力状态
+          <select id="checkin-energy">
+            <option value="normal">正常</option>
+            <option value="high">充沛</option>
+            <option value="low">偏低</option>
+          </select>
+        </label>
+      </div>
+      <label class="checkin-default-hours">
+        <input type="checkbox" id="checkin-use-default" />
+        <span id="checkin-default-label">沿用每日默认时长</span>
+      </label>
+
+      <div class="row-2">
+        <label>
+          3. 突发短期任务（可选，自动排入该天）
+          <input id="checkin-task-title" type="text" placeholder="如：临时加课 / 办手续" />
+        </label>
+        <label>
+          预估耗时（小时）
+          <input id="checkin-task-hours" type="number" step="0.5" min="0.5" max="10" value="1.5" />
+        </label>
+      </div>
+      <label>
+        其他突发备注（可选）
+        <textarea id="checkin-unexpected-note" rows="2" placeholder="例如：上午十二点之前给导师发消息；下午三点前提交表格"></textarea>
+      </label>
+      <div>
+        <strong>备注待办 · 截止提醒</strong>
+        <div class="muted">可以提前做。截止前 30 分钟提醒，未完成时在最后 5 分钟再提醒。</div>
+        <div class="actions-inline">
+          <button type="button" id="btn-extract-note-tasks" class="btn btn-ghost">从备注提取</button>
+          <button type="button" id="btn-add-note-task" class="btn btn-ghost">+ 手动添加</button>
+        </div>
+        <p id="note-task-status" class="muted" role="status"></p>
+        <div id="checkin-note-tasks"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="checkin-dialog">取消</button>
+        <button type="submit" class="btn btn-ghost">保存确认</button>
+        <button type="button" id="btn-checkin-and-ai" class="btn btn-primary">确认并生成 AI 预排草案</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 排入指定日期弹窗 -->
+  <dialog id="schedule-dialog" class="modal">
+    <form id="schedule-form" class="modal-form">
+      <h3 style="margin:0">排入日程</h3>
+      <p id="schedule-item-title" class="muted"></p>
+      <input type="hidden" id="schedule-item-id" />
+      <input type="hidden" id="schedule-slot-type" value="main" />
+      <div class="row-2">
+        <label>
+          安排日期
+          <select id="schedule-date"></select>
+        </label>
+        <label>
+          预计小时
+          <input id="schedule-hours" type="number" step="0.1" min="0.2" max="10" value="1.5" required />
+        </label>
+      </div>
+      <label>
+        提醒时间（可选）
+        <input id="schedule-reminder" type="time" list="reminder-times" />
+        <span class="muted">例如 09:30 或 11:00。设置后从该时间起预留 40 分钟。</span>
+      </label>
+      <datalist id="reminder-times"><option value="09:30"></option><option value="11:00"></option></datalist>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="schedule-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">加入日程</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="reminder-dialog" class="modal" aria-labelledby="reminder-heading">
+    <form id="reminder-form" class="modal-form">
+      <h3 id="reminder-heading" style="margin:0">设置任务提醒</h3>
+      <strong id="reminder-task"></strong>
+      <label>开始时间<input id="reminder-time" type="time" list="reminder-times" /></label>
+      <p class="muted" style="margin:0">到时弹出通知，并为任务预留 40 分钟。清空时间可以取消提醒。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="reminder-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="english-dialog" class="modal" aria-labelledby="english-heading">
+    <form id="english-form" class="modal-form">
+      <h3 id="english-heading" style="margin:0"></h3>
+      <div id="english-fields" class="modal-form"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="english-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存学习记录</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="english-review-dialog" class="modal review-modal" aria-labelledby="english-review-heading">
+    <form id="english-review-form" class="modal-form">
+      <h3 id="english-review-heading" style="margin:0">英语问答复盘</h3>
+      <p id="english-review-status" class="muted" role="status" style="margin:0"></p>
+      <div id="english-review-questions"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="english-review-dialog">关闭</button>
+        <button type="submit" id="english-review-submit" class="btn btn-primary" hidden>提交并看参考</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 记录实际产出弹窗 -->
+  <dialog id="output-dialog" class="modal">
+    <form id="output-form" class="modal-form">
+      <h3 style="margin:0">记录实际产出</h3>
+      <p id="output-item-title" class="muted"></p>
+      <input type="hidden" id="output-item-id" />
+      <input type="hidden" id="output-slot-id" />
+      <input type="hidden" id="output-routine" />
+      <input type="hidden" id="output-math-period" />
+      <input type="hidden" id="output-math-activity" />
+      <label>
+        实际完成了什么可检查成果？
+        <textarea id="output-summary" rows="3" placeholder="例如：完成 Euler-Lagrange 方程推导及第 2 题证明" required></textarea>
+      </label>
+      <div class="row-2">
+        <label>
+          实际耗时（小时）
+          <input id="output-hours" type="number" step="0.05" min="0" value="1.0" required />
+        </label>
+        <label>
+          更新重启锚点（下次从哪继续？）
+          <input id="output-anchor" type="text" placeholder="可选：如 P.18 弱收敛例题" />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="output-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存产出</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="edit-item-dialog" class="modal" aria-labelledby="edit-item-heading">
+    <form id="edit-item-form" class="modal-form">
+      <h3 id="edit-item-heading" style="margin:0">编辑任务</h3>
+      <label>标题<input name="title" required autofocus /></label>
+      <div class="row-2">
+        <label>领域<input name="domain" placeholder="如 论文 / 数学 / 摄影" /></label>
+        <label>
+          分类
+          <select name="track_type">
+            <option value="inbox">Inbox（待归类）</option>
+            <option value="short_term">短期重点</option>
+            <option value="long_term">长期能力</option>
+            <option value="interest">兴趣与生活</option>
+            <option value="idea">Idea 收集池</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-2">
+        <label>子类型<select name="sub_mode"></select></label>
+        <label>截止日期<input name="deadline" type="date" /></label>
+      </div>
+      <div class="row-2">
+        <label>预计耗时（小时）<input name="estimated_hours" type="number" min="0" step="any" /></label>
+        <label>耗时预算上限（小时）<input name="max_budget_hours" type="number" min="0" step="any" /></label>
+      </div>
+      <label>期望产出<textarea name="deliverable" rows="2"></textarea></label>
+      <label>重启锚点<textarea name="resume_anchor" rows="2" placeholder="下次从哪里继续？"></textarea></label>
+      <label>
+        备注
+        <textarea name="notes" rows="3" maxlength="1000" placeholder="例如：等导师回复后再做；预计 20 分钟；外出时也可以做。"></textarea>
+        <span class="muted">生成预排或重排草案时，本地模型会参考这里写的条件。</span>
+      </label>
+      <div id="edit-item-idea-warning" hidden>
+        <label class="edit-item-confirm">
+          <input name="remove_pending_slots" type="checkbox" />
+          <span>转为 Idea 时，移除待执行日程与提醒，保留已记录的产出。</span>
+        </label>
+      </div>
+      <p id="edit-item-error" role="alert" class="form-error" hidden></p>
+      <div class="modal-actions edit-item-actions">
+        <button type="button" id="btn-delete-edited-item" class="btn btn-danger">删除此条目</button>
+        <button type="button" class="btn btn-ghost" data-close="edit-item-dialog">取消</button>
+        <button type="submit" class="btn btn-primary">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-item-dialog" class="modal" aria-labelledby="delete-item-heading">
+    <form id="delete-item-form" class="modal-form">
+      <h3 id="delete-item-heading" style="margin:0">删除任务或 Idea？</h3>
+      <strong id="delete-item-title"></strong>
+      <p class="muted" style="margin:0">待执行日程和待分诊项会一并移除。已记录的实际产出会保留。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="delete-item-dialog" autofocus>取消</button>
+        <button type="submit" class="btn btn-danger">确认删除</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
