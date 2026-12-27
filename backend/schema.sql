@@ -159,3 +159,16 @@ CREATE TABLE IF NOT EXISTS ai_proposals (
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     resolved_at TEXT DEFAULT NULL
 );
+
+CREATE TABLE IF NOT EXISTS todo_workspace (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    revision INTEGER NOT NULL DEFAULT 0,
+    payload TEXT NOT NULL DEFAULT '{}'
+);
+INSERT OR IGNORE INTO todo_workspace(id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS todo_wallpapers (
+    id INTEGER PRIMARY KEY,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL
+);

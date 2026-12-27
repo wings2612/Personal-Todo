@@ -96,7 +96,7 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError("此数据目录已由另一个 Personal Rhythm 窗口使用。") from None
+            raise RuntimeError("此数据目录已由另一个 Personal Todo 窗口使用。") from None
 
         import_legacy_database(Path(sys.argv[1]))
         init_db()

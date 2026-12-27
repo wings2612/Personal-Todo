@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 python_bin="${PYINSTALLER_PYTHON:-python3}"
 output_dir="${1:-dist}"
-app="$output_dir/Personal Rhythm.app"
+app="$output_dir/Personal Todo.app"
 if [[ -e "$app" ]]; then
   printf '输出已存在：%s。请指定另一个输出目录。\n' "$app" >&2
   exit 1
@@ -12,7 +12,7 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -r "$work"' EXIT
-stage="$work/Personal Rhythm.app"
+stage="$work/Personal Todo.app"
 mkdir -p "$stage/Contents/MacOS" "$stage/Contents/Resources"
 
 PYINSTALLER_CONFIG_DIR="$work/cache" "$python_bin" -m PyInstaller --noconfirm --onedir --name rhythm-backend \
@@ -21,7 +21,7 @@ PYINSTALLER_CONFIG_DIR="$work/cache" "$python_bin" -m PyInstaller --noconfirm --
   --add-data "$PWD/backend/schema.sql:backend" "$PWD/backend/desktop.py"
 
 MACOSX_DEPLOYMENT_TARGET=12.0 xcrun swiftc -module-cache-path "$work/swift-cache" \
-  desktop/main.swift -o "$stage/Contents/MacOS/PersonalRhythm"
+  desktop/main.swift -o "$stage/Contents/MacOS/PersonalTodo"
 cp desktop/Info.plist "$stage/Contents/Info.plist"
 
 for size in 16 32 64 128 256 512; do

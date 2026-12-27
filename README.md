@@ -1,6 +1,13 @@
-# Personal Rhythm
+# Personal Todo
 
-macOS 个人日程应用。当前源码基线为 v0.14，界面仍为旧版。下一阶段的简化方案见 [V2 需求](docs/REFACTOR_V2.md) 和 [每日模板](docs/规划表.md)。
+macOS 个人日程应用。v0.15 使用[每日规划 V4.1](docs/规划表.md)。默认采用 B 极简时间轴，设置中可切换到 A 山景沉浸。壁纸文件夹按导入时的内容复制，最多 50 张，每张不超过 8 MB。
+
+## 使用
+
+- 在日历的周视图中，时间轴从 09:00 延伸到次日 00:30。点击空白时段输入名称，或拖入未排期的周目标，调整开始和结束时间后保存。固定安排也能修改。点击列头进入当天，可恢复模板或选择特殊日。
+- 普通输入只添加任务。统计页点击对应日期即可记录或取消习惯。当天未记录的习惯不会顺延。
+- AI 调整支持今天或明天的单段安排，例如“今天 14 点到 17 点外出，晚训保留”。常见整点指令离线解析。其他指令尝试访问本机 Ollama 的 qwen2.5:1.5b（127.0.0.1 的 11434 端口）。请核对改排结果，下一次排程编辑前可撤销最近一次改排。
+- 旧版任务与历史记录可从设置中的旧版入口访问。新版按日期保存排程，不自动导入旧排程。旧版首次升级前自动生成 before-todo-*.db。回退前请退出应用，另存当前数据库和备份，将备份副本恢复到原目录的 planner.db，再启动旧版。
 
 ## 本地预览
 
@@ -34,7 +41,7 @@ python -m pip install pyinstaller
 bash desktop/build.sh dist/local
 ```
 
-生成的 dist/local/Personal Rhythm.app 使用本地临时签名，供本机测试。不要提交 dist。
+生成的 dist/local/Personal Todo.app 使用本地临时签名，供本机测试。不要提交 dist。
 
 ## 升级与备份
 
@@ -44,9 +51,11 @@ bash desktop/build.sh dist/local
 
 ```bash
 python3 -m compileall -q backend
-node --check frontend/app.js
+node --check frontend/todo.js
+node --test tests/*.js
+python3 -m unittest discover -s tests
 bash -n desktop/build.sh
 PERSONAL_RHYTHM_DATA_DIR="$(mktemp -d)" python3 backend/app.py --init-only
 ```
 
-Node 仅用于语法检查。Mac 上另验窗口、睡眠唤醒、背景、头像轮换和旧数据迁移。
+Node 仅用于开发检查。Mac 上另验窗口、睡眠唤醒、背景、头像轮换和旧数据迁移。

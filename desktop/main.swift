@@ -13,7 +13,7 @@ final class RhythmApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         let appMenu = NSMenu()
         let menuItem = NSMenuItem()
         let actions = NSMenu()
-        actions.addItem(withTitle: "退出 Personal Rhythm", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        actions.addItem(withTitle: "退出 Personal Todo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menuItem.submenu = actions
         appMenu.addItem(menuItem)
         let editItem = NSMenuItem()
@@ -38,7 +38,7 @@ final class RhythmApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false
         )
-        window.title = "Personal Rhythm · 正在启动"
+        window.title = "Personal Todo · 正在启动"
         window.minSize = NSSize(width: 430, height: 460)
         window.contentView = webView
         window.center()
@@ -107,7 +107,7 @@ final class RhythmApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         guard !failed else { return }
         failed = true
         let alert = NSAlert()
-        alert.messageText = "Personal Rhythm 无法打开"
+        alert.messageText = "Personal Todo 无法打开"
         alert.informativeText = message
         alert.addButton(withTitle: "退出")
         alert.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
@@ -128,7 +128,7 @@ final class RhythmApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        window.title = "Personal Rhythm"
+        window.title = "Personal Todo"
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

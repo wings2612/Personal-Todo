@@ -8,7 +8,7 @@ from backend.db import get_conn
 ENGLISH_REVIEW_REMINDER_TIME = "16:00"
 
 
-def send_macos_notification(title: str, message: str, subtitle: str = "Personal Rhythm") -> bool:
+def send_macos_notification(title: str, message: str, subtitle: str = "Personal Todo") -> bool:
     """使用 macOS 原生 osascript 发送本地提醒通知，无需额外依赖。"""
     if sys.platform != "darwin":
         return False
@@ -56,7 +56,7 @@ def send_due_reminders(now=None, send=send_macos_notification):
                 (stamp, reminder["slot_id"]),
             ).rowcount
         if claimed and not send(
-            "Personal Rhythm · 任务提醒",
+            "Personal Todo · 任务提醒",
             f"{reminder['title']} · 现在开始，已预留 40 分钟。",
             reminder["start_time"],
         ):
@@ -79,7 +79,7 @@ def _send_english_review_reminder(day, send):
             (day, day),
         ).rowcount
     if claimed and not send(
-        "Personal Rhythm · 每日英语复盘",
+        "Personal Todo · 每日英语复盘",
         "打开「每日英语」开始问答复盘，看看今天记住了什么。",
         ENGLISH_REVIEW_REMINDER_TIME,
     ):
@@ -120,7 +120,7 @@ def _send_note_deadlines(now, send):
                 (stamp, task["slot_id"], task["due_time"]),
             ).rowcount
         if claimed and not send(
-            "Personal Rhythm · 截止提醒",
+            "Personal Todo · 截止提醒",
             f"{task['title']} · 请在 {task['due_time']} 前完成。",
             "还剩不到 5 分钟" if column == "last_notice" else "还剩不到 30 分钟",
         ):
