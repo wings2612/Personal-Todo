@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def appVersion = rootProject.file('../ws/VERSION').text.trim()
+def parts = appVersion.split(/\./).collect { it.toInteger() }
+android {
+    namespace 'io.github.wings2612.wstodo'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'io.github.wings2612.wstodo'
+        minSdk 28
+        targetSdk 35
+        versionName appVersion
+        versionCode parts[0]*1000000+parts[1]*1000+parts[2]
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets.main.assets.srcDir 'build/generated/web'
+    signingConfigs {
+        if (System.getenv('WS_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('WS_KEYSTORE'))
+                storePassword System.getenv('WS_STORE_PASSWORD')
+                keyAlias System.getenv('WS_KEY_ALIAS')
+                keyPassword System.getenv('WS_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.trial'
+            versionNameSuffix '-trial'
+        }
+        trial {
+            initWith release
+            applicationIdSuffix ".trial"
+            versionNameSuffix "-trial"
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            signingConfig signingConfigs.debug
+        }
+        release {
+            if (System.getenv('WS_KEYSTORE')) signingConfig signingConfigs.release
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+tasks.register('packageWeb', Exec) {
+    workingDir rootProject.file('..')
+    commandLine 'python3','ws/package.py','android',file('build/generated/web')
+}
+preBuild.dependsOn 'packageWeb'

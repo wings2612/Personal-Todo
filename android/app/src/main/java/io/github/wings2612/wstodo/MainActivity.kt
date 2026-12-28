@@ -1,0 +1,128 @@
+package io.github.wings2612.wstodo
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.*
+import java.io.ByteArrayInputStream
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var store: Store
+    private var picker: ValueCallback<Array<Uri>>? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        store = Store(applicationContext)
+        web = WebView(this)
+        val container = android.widget.FrameLayout(this)
+        container.addView(web)
+        if (Build.VERSION.SDK_INT >= 35) {
+            container.setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or
+                    WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                view.setPadding(safe.left,safe.top,safe.right,safe.bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        web.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            blockNetworkLoads = true
+            setSupportMultipleWindows(false)
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        web.addJavascriptInterface(store,"WsStorage")
+        web.addJavascriptInterface(object {
+            @JavascriptInterface fun isDark(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            @JavascriptInterface fun requestPermission() {
+                if (Build.VERSION.SDK_INT >= 33 && !Reminders.allowed(this@MainActivity)) {
+                    runOnUiThread { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),43) }
+                }
+            }
+        },"WsAlerts")
+        // Synthetic HTTPS origin, served entirely from APK assets. No HTTP server.
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse {
+                val name = req.url.path.orEmpty().removePrefix("/")
+                val mime = when(name) {
+                    "index.html" -> "text/html"
+                    "todo.js","local.js","avatar.js","schedule.js" -> "application/javascript"
+                    "todo.css" -> "text/css"
+                    "assets/mountains.svg" -> "image/svg+xml"
+                    else -> null
+                }
+                if (mime != null && req.url.scheme=="https" && req.url.authority=="appassets.androidplatform.net")
+                    return WebResourceResponse(mime,"UTF-8",assets.open(name))
+                return WebResourceResponse("text/plain","UTF-8",403,"Denied",emptyMap(),ByteArrayInputStream(byteArrayOf()))
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                picker?.onReceiveValue(null)
+                picker=callback
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type="image/*"
+                    putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.mode==FileChooserParams.MODE_OPEN_MULTIPLE)
+                }
+                try { startActivityForResult(pick,42) }
+                catch (_:android.content.ActivityNotFoundException) { picker=null;callback.onReceiveValue(null) }
+                return true
+            }
+        }
+        setContentView(container)
+        web.loadUrl("https://appassets.androidplatform.net/index.html")
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request,result,data)
+        if (request!=42) return
+        val uris = mutableListOf<Uri>()
+        if(result==RESULT_OK) {
+            data?.data?.let { uris.add(it) }
+            data?.clipData?.let { clip ->
+                for(i in 0 until minOf(clip.itemCount,50)) clip.getItemAt(i).uri?.let { uris.add(it) }
+            }
+        }
+        val valid=uris.distinct().filter { it.scheme=="content" && it.authority!=packageName }
+        picker?.onReceiveValue(if(valid.isEmpty()) null else valid.toTypedArray())
+        picker=null
+    }
+    override fun onRequestPermissionsResult(code:Int, permissions:Array<out String>, results:IntArray) {
+        super.onRequestPermissionsResult(code,permissions,results)
+        if(code==43 && !Reminders.allowed(this)) {
+            web.evaluateJavascript("if(document.getElementById('ws-alert')) document.getElementById('ws-alert').checked=false",null)
+            android.widget.Toast.makeText(this,"未允许通知，日程仍会保存",android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        web.evaluateJavascript("window.wsResume?.()",null)
+    }
+    override fun onPause() { web.onPause();super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        web.onResume()
+        web.evaluateJavascript("window.wsResume?.()",null)
+    }
+    @Deprecated("Android WebView navigation")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.wsBack?.()") { if(it!="true") moveTaskToBack(true) }
+    }
+    override fun onDestroy() {
+        picker?.onReceiveValue(null)
+        web.destroy()
+        store.close()
+        super.onDestroy()
+    }
+}
