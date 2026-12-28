@@ -1,0 +1,10 @@
+.scenic main:before{filter:blur(var(--blur,0px));transform:scale(1.04)}
+main{overflow:hidden}
+html[data-mode=dark]{color-scheme:dark;--surface:#222935;--ink:#edf2fc;--gray:#afbed0;--line:#3c485c}
+html[data-mode=dark] :is(aside,main,dialog,#quick,.scroll,.grid,.axis,.head,.month button,.table button,.avatar-mode,.fixed-entry,.scenic .row,.scenic article:not(:has(.hero))){background:var(--surface);color:var(--ink)}
+html[data-mode=dark] :is(.nav.active,button.active,.avatar-mode [aria-pressed=true],button:hover:not(:disabled)){background:#374864;color:#dbe8ff}
+html[data-mode=dark] :is(.hero b,.period,em,#quick select,.fixed-back){color:#a1caff}
+html[data-mode=dark] .blank{color:#c0d3e9}
+html[data-mode=dark] .block:not(.blank){filter:brightness(.84);border-color:#222935}
+html[data-mode=dark] .scenic article:not(:has(.hero)){background:#222935ed}
+html[data-mode=dark] .scenic .row{background:#222935e8}

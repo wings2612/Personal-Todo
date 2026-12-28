@@ -1,0 +1,155 @@
+import AppKit
+import WebKit
+import SQLite3
+
+enum StorageError: Error { case invalid }
+let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
+    private var db: OpaquePointer?
+    private let queue = DispatchQueue(label: "WsTodo.persistence")
+    private func run(_ sql: String, _ args: [String] = []) throws -> [String] {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw StorageError.invalid }
+        defer { sqlite3_finalize(stmt) }
+        for (n, arg) in args.enumerated() {
+            guard sqlite3_bind_text(stmt, Int32(n+1), arg, -1, transient) == SQLITE_OK else { throw StorageError.invalid }
+        }
+        var values: [String] = []
+        while true {
+            switch sqlite3_step(stmt) {
+            case SQLITE_ROW: values.append(String(cString: sqlite3_column_text(stmt, 0)))
+            case SQLITE_DONE: return values
+            default: throw StorageError.invalid
+            }
+        }
+    }
+
+    func open() throws {
+        let fm = FileManager.default
+        var folder = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                appropriateFor: nil, create: true).appendingPathComponent("WsTodo")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var prefs = URLResourceValues()
+        prefs.isExcludedFromBackup = true
+        try folder.setResourceValues(prefs)
+        guard sqlite3_open(folder.appendingPathComponent("ws.sqlite").path, &db) == SQLITE_OK else {
+            throw StorageError.invalid
+        }
+        _ = try run("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
+    }
+
+    private func execute(_ json: String) throws -> String {
+        guard let msg = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String:Any] else {
+            throw StorageError.invalid
+        }
+        if let key = msg["get"] as? String {
+            return try run("SELECT v FROM kv WHERE k=?", [key]).first ?? ""
+        }
+        guard let changes = msg["put"] as? [String:String] else { throw StorageError.invalid }
+        _ = try run("BEGIN IMMEDIATE")
+        do {
+            for (key,value) in changes {
+                _ = try run("INSERT OR REPLACE INTO kv VALUES(?,?)", [key,value])
+            }
+            if let keep = msg["keep"] as? [String] {
+                let gallery = try run("SELECT k FROM kv WHERE k LIKE 'gallery-%'")
+                for key in gallery where !keep.contains(key) {
+                    _ = try run("DELETE FROM kv WHERE k=?", [key])
+                }
+            }
+            _ = try run("COMMIT")
+            return "ok"
+        } catch {
+            _ = try? run("ROLLBACK")
+            throw error
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
+              let request = message.body as? String else { replyHandler(nil, "拒绝访问"); return }
+        queue.async {
+            do {
+                let result = try self.execute(request)
+                DispatchQueue.main.async { replyHandler(result, nil) }
+            } catch {
+                DispatchQueue.main.async { replyHandler(nil, "无法读写本地数据") }
+            }
+        }
+    }
+
+    deinit { sqlite3_close(db) }
+}
+
+final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+    private var window: NSWindow!
+    private var view: WKWebView!
+    private let store = LocalStore()
+    private var entry: URL!
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        let menu = NSMenu()
+        for (title, items) in [
+            ("Ws To-Do", [("退出 Ws To-Do", "terminate:", "q")]),
+            ("编辑", [("撤销","undo:","z"),("剪切","cut:","x"),("复制","copy:","c"),
+                     ("粘贴","paste:","v"),("全选","selectAll:","a")])
+        ] {
+            let item = NSMenuItem()
+            let sub = NSMenu(title: title)
+            for (name, action, key) in items {
+                sub.addItem(withTitle:name, action:Selector(action), keyEquivalent:key)
+            }
+            menu.addItem(item)
+            item.submenu = sub
+        }
+        NSApp.mainMenu = menu
+        do { try store.open() } catch {
+            let alert = NSAlert()
+            alert.messageText = "无法打开 Ws To-Do 本地数据库"
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(store, contentWorld: .page, name: "store")
+        view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        window = NSWindow(contentRect:NSRect(x:0,y:0,width:1100,height:760),
+                          styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+        window.minSize = NSSize(width:430,height:460)
+        window.title = "Ws To-Do"
+        window.contentView = view
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+        let web = Bundle.main.resourceURL!.appendingPathComponent("web")
+        entry = web.appendingPathComponent("index.html")
+        view.loadFileURL(entry, allowingReadAccessTo:web)
+    }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        view?.evaluateJavaScript("window.wsResume?.()",completionHandler:nil)
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { true }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(action.request.url?.standardizedFileURL == entry.standardizedFileURL ? .allow : .cancel)
+    }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for:window){ completionHandler($0 == .OK ? panel.urls : nil) }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = WsApp()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()
