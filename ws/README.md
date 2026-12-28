@@ -28,3 +28,9 @@ python3 ws/check_apk.py android/app/build/outputs/apk/trial/app-trial.apk
 Android 构建始终使用空白模板。发布前更新对应平台的版本文件，双平台标签发布时两者须一致，在两端验证离线启动、跨天切换和重启后数据保留。
 
 Android 正式包沿用 `io.github.wings2612.wstodo` 和原签名密钥。密钥库与密码分开备份，禁止提交到仓库。[GitHub Actions](../.github/workflows/ws.yml) 正式签名需要配置 `WS_KEY_BASE64`、`WS_KEY_ALIAS`、`WS_STORE_PASSWORD` 和 `WS_KEY_PASSWORD`。
+
+### macOS 单独发布
+
+在 Apple Silicon Mac 上运行 `bash macos/package-local.sh`，完成签名、隔离 SQLite 启动检查、ZIP 和 SHA-256 校验。沿用 V1.2 数据目录。只发布 ZIP 和校验文件。Mac 独立版本使用 `mac-v1.3.0` 形式的标签，避免触发双平台工作流。
+
+Mac 任务扩展位于 `ws/mac_tasks.js`，由 `ws/mac_tasks.py` 注入 Mac 的打包资源。旧任务缺少 `kind` 时按普通任务展示，旧完成记录没有时间戳时不猜测完成日期。

@@ -1,0 +1,53 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const os = require("node:os");
+const path = require("node:path");
+const {execFileSync} = require("node:child_process");
+
+test("Mac task pool works with legacy tasks and leaves the calendar intact", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ws-mac-"));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  execFileSync("python3", ["-B", path.join(__dirname, "package.py"), "macos", dir]);
+  const read = file => fs.readFileSync(path.join(dir, file), "utf8");
+  const js = read("todo.js");
+  new vm.Script(js);
+  assert.match(read("index.html"), /data-page="5"/);
+  const logic = js.slice(js.indexOf("function prioritized("),js.indexOf("function taskEdit("));
+  vm.runInNewContext(read("schedule.js") + logic + `
+    const day="2026-10-01", esc=String;
+    const task={title:"First", id:"1", due:day};
+    const later={title:"Later", id:"2", due:"2026-11-01", starred:true};
+    const idea={title:"Idea", id:"3",kind:"idea"};
+    const legacy={title:"Legacy",id:"4",done:true};
+    const state={tasks:[later,task,idea,legacy]};
+    function fixedRows(){return "Daily"}
+    assert.equal(nextDue(state.tasks,day),task);
+    assert.equal(nextDue([idea,legacy],day),undefined);
+    assert.equal(prioritized([task,later])[0],later);
+    assert.equal(canBook(idea,day),false);
+    assert.equal(canBook(task,day),true);
+    assert.equal(canBook({...task,week:"2026-09-21"},day),false);
+    assert.match(tasks(), /<details><summary>固定日常/);
+    assert.doesNotMatch(tasks(),/Legacy/);
+    assert.match(completed(),/Legacy/);
+    const slots=template(day);
+    assert.equal(available(slots[0],day),false);
+    const blank=slots.find(s=>!s.title);
+    assert.equal(available(blank,day),true);
+    assert.equal(available({title:"灵活安排"},day),true);
+    const booking=replace(slots,blank.a,blank.b,task.title,task.id);
+    state.plans={[day]:booking};
+    toggleTask(task);
+    assert.equal(nextDue(state.tasks,day),later);
+    assert.equal(canBook(task,day),false);
+    assert.doesNotMatch(tasks(),/First/);
+    assert.match(completed(),/First/);
+    assert.doesNotMatch(completed(),/Daily/);
+    assert.equal(booking.find(s=>s.task===task.id).title,task.title);
+    toggleTask(task);
+    assert.equal(task.completedAt,undefined);
+    assert.match(tasks(),/First/);
+  `,{assert});
+});

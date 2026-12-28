@@ -71,6 +71,8 @@ if mobile:
     avatar = avatar.replace(', "image/gif"', '').replace('、GIF','')
     css += '\n' + (here / 'phone.css').read_text()
 else:
+    from mac_tasks import mac_tasks
+    html, js, css = mac_tasks(html, js, css)
     for name in ('mascot.gif','mascot.png','mascots'):
         origin = src/'assets'/name
         if origin.is_dir():

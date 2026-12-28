@@ -1,0 +1,6 @@
+.pool-row .task-title { text-align:left; overflow-wrap:anywhere }
+.pool-row .finished,.pool-row.finishing .task-title { text-decoration:line-through; opacity:.65 }
+.pool-row [data-star] { font-size:19px; color:inherit }
+.pool-row [data-star][aria-pressed=true] { color:#d68a12 }
+.pool-row.finishing .check { background:var(--blue); color:white; animation:check-pop .32s ease-out }
+@keyframes check-pop { 45% { transform:scale(1.25) } }
