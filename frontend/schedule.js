@@ -104,6 +104,7 @@ for (const sunday of [false, true]) {
 
 function isFixed(slot, day) {
   if (slot.custom || slot.task || !slot.title) return false;
+  if (slot.fixedId) return true;
   const sunday = dateOf(day).getDay() === 0;
   return (
     fixedTasks
@@ -117,34 +118,153 @@ function isFixed(slot, day) {
   );
 }
 
-function fixedName(names, original, day) {
+function fixedName(names, original, day, fallback = original) {
   const changes = names?.[original] || [];
   for (let i = changes.length - 1; i >= 0; i--) {
     if (changes[i].from <= day) return changes[i].name;
   }
-  return original;
+  return fallback;
 }
 
 function slotName(names, slot, day) {
-  return isFixed(slot, day) ? fixedName(names, slot.title, day) : slot.title;
+  return isFixed(slot, day)
+    ? fixedName(names, slot.fixedId || slot.title, day, slot.title)
+    : slot.title;
 }
 
-function renameFixed(names, original, value, from) {
+function renameFixed(names, original, value, from, extra) {
   const name = value.trim();
-  if (!fixedTasks.has(original) || !name || name.length > 100)
+  if (
+    (!fixedTasks.has(original) && extra?.id !== original) ||
+    !name ||
+    name.length > 100
+  )
     throw Error("请输入 1 到 100 个字符的任务名称");
   const changes = (names[original] || []).filter(
     (change) => change.from < from,
   );
-  const last = changes[changes.length - 1]?.name ?? original;
+  const last = changes[changes.length - 1]?.name ?? extra?.title ?? original;
   if (name !== last) changes.push({ from, name });
   if (changes.length) names[original] = changes;
   else delete names[original];
 }
 
+// A saved day can contain one-off edits. Change only the affected template slots.
+function applies(days, day) {
+  const weekday = dateOf(day).getDay();
+  return (
+    days === "每天" ||
+    (days === "工作日" && weekday >= 1 && weekday <= 5) ||
+    (days === "周末" && (weekday === 0 || weekday === 6)) ||
+    days === "周" + "日一二三四五六"[weekday]
+  );
+}
+function fixedTemplate(data, day) {
+  let slots = template(day);
+  for (const slot of slots)
+    if (data.fixedUntil?.[slot.title] <= day) slot.title = "";
+  for (const item of data.extraFixed || []) {
+    if (
+      item.from > day ||
+      data.fixedUntil?.[item.id] <= day ||
+      !applies(item.days, day)
+    )
+      continue;
+    slots = replace(slots, item.a, item.b, item.title);
+    slots.find((s) => s.a === item.a).fixedId = item.id;
+  }
+  return joinSlots(slots);
+}
+function joinSlots(slots) {
+  const out = [];
+  for (const s of slots) {
+    const prev = out.at(-1);
+    if (
+      prev &&
+      prev.b === s.a &&
+      prev.title === s.title &&
+      (!s.title ||
+        (prev.fixedId === s.fixedId &&
+          !prev.custom &&
+          !s.custom &&
+          !prev.task &&
+          !s.task))
+    )
+      prev.b = s.b;
+    else out.push({ ...s });
+  }
+  return out;
+}
+function restoreRange(data, day, slots, a, b) {
+  const outside = slots.flatMap((s) => {
+    if (s.b <= a || s.a >= b) return [s];
+    return [
+      ...(s.a < a ? [{ ...s, b: a }] : []),
+      ...(s.b > b ? [{ ...s, a: b }] : []),
+    ];
+  });
+  const restored = fixedTemplate(data, day)
+    .filter((s) => s.a < b && s.b > a)
+    .map((s) => ({ ...s, a: Math.max(s.a, a), b: Math.min(s.b, b) }));
+  return joinSlots([...outside, ...restored].sort((x, y) => x.a - y.a));
+}
+function addFixed(data, item) {
+  if (!item.title) throw Error("请输入任务名称");
+  for (let i = 0; i < 7; i++) {
+    const day = shift(item.from, i);
+    if (!applies(item.days, day)) continue;
+    const slots = fixedTemplate(data, day);
+    replace(slots, item.a, item.b, item.title); // validate planning-day bounds
+    if (slots.some((s) => s.title && s.a < item.b && s.b > item.a))
+      throw Error("与固定任务重叠，请选择空闲时段或先删除原固定任务");
+  }
+  (data.extraFixed ??= []).push(item);
+  for (const [day, slots] of Object.entries(data.plans)) {
+    if (day < item.from || !applies(item.days, day)) continue;
+    let next = slots;
+    for (const s of slots) {
+      if (!s.title && s.a < item.b && s.b > item.a)
+        next = restoreRange(
+          data,
+          day,
+          next,
+          Math.max(s.a, item.a),
+          Math.min(s.b, item.b),
+        );
+    }
+    data.plans[day] = next;
+  }
+  delete data.undo;
+}
+function removeFixed(data, id, from) {
+  (data.fixedUntil ??= {})[id] = from;
+  for (const [day, slots] of Object.entries(data.plans)) {
+    if (day < from) continue;
+    data.plans[day] = joinSlots(
+      slots.map((s) =>
+        isFixed(s, day) && (s.fixedId || s.title) === id
+          ? { a: s.a, b: s.b, title: "" }
+          : s,
+      ),
+    );
+  }
+  delete data.undo;
+}
+function clearSlot(data, day, slots, slot) {
+  if (data.alerts)
+    data.alerts = data.alerts.filter((k) => k !== day + "/" + slot.a);
+  return isFixed(slot, day) || !slot.title
+    ? replace(slots, slot.a, slot.b, "")
+    : restoreRange(data, day, slots, slot.a, slot.b);
+}
+
 if (typeof module !== "undefined")
   module.exports = {
     template,
+    fixedTemplate,
+    addFixed,
+    removeFixed,
+    clearSlot,
     replace,
     current,
     week,

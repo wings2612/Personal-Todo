@@ -48,7 +48,7 @@ async function request(route,body){
   if(body.state.alerts){
     body.state.alerts=body.state.alerts.filter(k=>{
       const [d,a]=k.split("/");
-      return d>=current().day&&(body.state.plans[d]||template(d)).some(s=>s.a===+a&&s.title);
+      return d>=current().day&&(body.state.plans[d]||fixedTemplate(body.state,d)).some(s=>s.a===+a&&s.title);
     });
   }
   const doc={revision:body.revision+1,state:body.state,background};

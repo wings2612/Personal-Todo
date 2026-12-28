@@ -45,7 +45,7 @@ let state,
   noticeTimer,
   stamp;
 const displayName = (slot, day) => slotName(state.fixedNames, slot, day);
-const plan = (d) => state.plans[d] ?? template(d);
+const plan = (d) => state.plans[d] ?? fixedTemplate(state, d);
 function notify(text) {
   const box = $("body > output");
   box.textContent = text;
@@ -533,8 +533,8 @@ function edit(d, a, id) {
       "<small>仅修改当天。00:00 至 00:30 指次日。</small>" +
       (isFixed(slot, d)
         ? '<button type="button" data-fixed="' +
-          esc(slot.title) +
-          '">修改固定任务名称</button>'
+          esc(slot.fixedId || slot.title) +
+          '">固定任务设置</button>'
         : "") +
       (slot.title
         ? '<button type="button" data-clear>清空此时段</button>'
@@ -555,12 +555,14 @@ function edit(d, a, id) {
           f.title.trim() === displayName(slot, d)
         )
           return;
-        const cleared = replace(slots, a, slot.b, "");
+        const cleared = f.title.trim()
+          ? restoreRange(n, d, slots, a, slot.b)
+          : clearSlot(n, d, slots, slot);
         n.plans[d] = f.title.trim()
           ? replace(cleared, start, end, f.title.trim(), f.task || undefined)
           : cleared;
         const changed = n.plans[d].find((s) => s.a === start && s.title);
-        if (changed) changed.custom = true;
+        if (changed && f.title.trim()) changed.custom = true;
         delete n.undo;
       }),
   );
@@ -574,7 +576,7 @@ function edit(d, a, id) {
   if ($("[data-clear]"))
     $("[data-clear]").onclick = () =>
       save((n) => {
-        n.plans[d] = replace(slots, a, slot.b, "");
+        n.plans[d] = clearSlot(n, d, slots, slot);
         delete n.undo;
       });
 }
@@ -638,11 +640,10 @@ function taskEdit(t) {
     $("[data-delete]").onclick = () =>
       save((n) => {
         n.tasks = n.tasks.filter((x) => x.id !== t.id);
-        for (const s of Object.values(n.plans).flat())
-          if (s.task === t.id) {
-            s.title = "";
-            delete s.task;
-          }
+        for (const [day, slots] of Object.entries(n.plans))
+          for (const s of slots)
+            if (s.task === t.id)
+              n.plans[day] = clearSlot(n, day, n.plans[day], s);
         delete n.undo;
       });
 }
@@ -684,7 +685,37 @@ function stats() {
 }
 let fixedOpen = false;
 
+function extraTask(id) {
+  return state.extraFixed?.find((t) => t.id === id);
+}
+function newFixed() {
+  popup(
+    "新增固定任务",
+    '<input name="name" required autofocus maxlength="100" placeholder="任务名称">' +
+      '<label>重复<select name="days">' +
+      ["每天", "工作日", "周末", ...Array.from(days, (d) => "周" + d)]
+        .map((d) => "<option>" + d + "</option>")
+        .join("") +
+      '</select></label><label>开始<input name="start" type="time" required value="11:15"></label>' +
+      '<label>结束<input name="end" type="time" required value="12:00"></label>' +
+      "<small>从今天起重复，单日安排优先。00:00 至 00:30 指次日。</small>",
+    (f) =>
+      save((n) =>
+        addFixed(n, {
+          id: "fixed-" + crypto.randomUUID(),
+          title: f.name.trim(),
+          days: f.days,
+          a: minutes(f.start),
+          b: minutes(f.end),
+          from: current().day,
+        }),
+      ),
+  );
+}
+
 function fixedTimes(original) {
+  const extra = extraTask(original);
+  if (extra) return extra.days + "　" + range(extra);
   const times = fixedTasks.get(original);
   const sameDays = times.every((t) => t.days === times[0].days);
   return (
@@ -697,22 +728,25 @@ function fixedSettings() {
   const day = current().day;
   return (
     '<button class="fixed-back" data-fixed-menu>‹　返回设置</button>' +
-    "<h3>固定任务</h3><p>点击名称统一改名。已单独修改的安排和空白时段不受影响。</p>" +
-    [...fixedTasks.keys()]
+    "<h3>固定任务</h3><p>设置重复任务，单日调整保留。</p>" +
+    '<button class="primary" data-add-fixed>＋ 新增固定任务</button>' +
+    [...fixedTasks.keys(), ...(state.extraFixed || []).map((t) => t.id)]
+      .filter((id) => !(state.fixedUntil?.[id] <= day))
       .map((original) => {
-        const name = fixedName(state.fixedNames, original, day);
+        const initial = extraTask(original)?.title ?? original;
+        const name = fixedName(state.fixedNames, original, day, initial);
         return (
           '<button class="fixed-row" data-fixed="' +
           esc(original) +
           '"><span><strong>' +
           esc(name) +
           "</strong>" +
-          (name === original
+          (name === initial
             ? ""
-            : "<small>原名 · " + esc(original) + "</small>") +
+            : "<small>原名 · " + esc(initial) + "</small>") +
           "<small>" +
           fixedTimes(original) +
-          "</small></span><em>改名</em></button>"
+          "</small></span><em>设置</em></button>"
         );
       })
       .join("")
@@ -721,9 +755,11 @@ function fixedSettings() {
 
 function editFixed(original) {
   const today = current().day;
-  const name = fixedName(state.fixedNames, original, today);
+  const extra = extraTask(original);
+  const initial = extra?.title ?? original;
+  const name = fixedName(state.fixedNames, original, today, initial);
   popup(
-    "修改固定任务",
+    "固定任务设置",
     "<small>" +
       fixedTimes(original) +
       "</small>" +
@@ -737,14 +773,17 @@ function editFixed(original) {
       "<small>所有对应时段将同步改名，单日修改除外。</small>" +
       (state.fixedNames?.[original]
         ? '<button type="button" data-original>恢复原名 · ' +
-          esc(original) +
+          esc(initial) +
           "</button>"
-        : ""),
+        : "") +
+      (state.fixedUntil?.[original]
+        ? ""
+        : '<button type="button" data-remove-fixed>删除固定任务</button>'),
     async (f) => {
       if (
         await save((next) => {
           next.fixedNames ??= {};
-          renameFixed(next.fixedNames, original, f.name, f.from);
+          renameFixed(next.fixedNames, original, f.name, f.from, extra);
         })
       )
         notify("固定任务已更新");
@@ -752,9 +791,21 @@ function editFixed(original) {
   );
   const field = $('dialog input[name="name"]');
   field.select();
+  if ($("[data-remove-fixed]"))
+    $("[data-remove-fixed]").onclick = () => {
+      dialog.close();
+      popup(
+        "删除固定任务",
+        "<p>从今天起删除「" +
+          esc(name) +
+          "」的所有重复时段？过去的记录和单日替换会保留。</p>",
+        () => save((n) => removeFixed(n, original, today)),
+      );
+      $("dialog .primary").textContent = "确认删除";
+    };
   if ($("[data-original]"))
     $("[data-original]").onclick = () => {
-      field.value = original;
+      field.value = initial;
       field.focus();
     };
 }
@@ -762,7 +813,7 @@ function editFixed(original) {
 function settings() {
   if (fixedOpen) return fixedSettings();
   return (
-    '<button class="fixed-row fixed-entry" data-fixed-menu><span><strong>固定任务</strong><small>管理每日与周日的固定任务名称</small></span><em>›</em></button>' +
+    '<button class="fixed-row fixed-entry" data-fixed-menu><span><strong>固定任务</strong><small>新增、修改或删除重复任务</small></span><em>›</em></button>' +
     avatarSettings() +
     '<h3>外观</h3><div class="themes">' +
     ["A", "B"]
@@ -848,6 +899,7 @@ document.addEventListener("click", (e) => {
     fixedOpen = !fixedOpen;
     render();
   }
+  if ("addFixed" in a) return newFixed();
   if (a.fixed) {
     dialog.close();
     editFixed(a.fixed);
