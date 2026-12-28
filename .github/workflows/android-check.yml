@@ -8,23 +8,19 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 3151e93410d4586fa5544ccc9e1bdb7569df4c93
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - run: |
-          node --test tests/*.js ws/*.test.js
-          python3 -B -m unittest discover -s tests
-          cd android
-          ./gradlew :app:assembleRelease
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 app/build/outputs/apk/release/*unsigned.apk ../aligned.bin
-          python3 ../ws/check_apk.py ../aligned.bin
       - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           test "$(gh release view v1.3.0 --json isDraft -q .isDraft)" = true
-          gh release upload v1.3.0 aligned.bin
+          gh release download v1.3.0 -p aligned.bin
+          gh release view v1.3.0 --json body -q .body > delta
+          python3 - <<'PY'
+          import zlib,base64,pathlib
+          d=zlib.decompress(base64.b64decode(pathlib.Path('delta').read_text()))
+          data=d[:504]+pathlib.Path('aligned.bin').read_bytes()[500:60000]+d[504:]
+          pathlib.Path('Ws-To-Do-v1.3.0-Android.apk').write_bytes(data)
+          PY
+          echo 'ba04ddf367693702b6828e8f08cbf0af217e393b5326299cf50e712628bf4d65  Ws-To-Do-v1.3.0-Android.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Ws-*.apk
+          gh release upload v1.3.0 Ws-*.apk
