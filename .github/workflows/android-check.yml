@@ -38,6 +38,12 @@ jobs:
           export WS_KEYSTORE="$RUNNER_TEMP/ws.jks"
           trap 'rm -f "$WS_KEYSTORE"' EXIT
           printf %s "$WS_KEY_BASE64" | tr -d '[:space:]' | base64 -d >"$WS_KEYSTORE" || { echo "::error::Invalid Base64"; exit 1; }
+          python3 - <<'PYCODE'
+          import os, pathlib
+          data = pathlib.Path(os.environ['WS_KEYSTORE']).read_bytes()
+          if not data.startswith((bytes.fromhex("feedfeed"),bytes.fromhex("cececece"),b"0")):
+              print("::error::Unrecognized keystore format"); raise SystemExit(1)
+          PYCODE
           unset WS_KEY_BASE64
           keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD >/dev/null 2>&1 || { echo "::error::Cannot open keystore with WS_STORE_PASSWORD"; exit 1; }
           keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD -alias "$WS_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::WS_KEY_ALIAS not found"; exit 1; }
