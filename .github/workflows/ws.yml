@@ -9,7 +9,7 @@ on:
         description: Trial packages
   push:
     branches: ['feature/ws-todo-1.2']
-    tags: ['v*.*.*', '!v1.2.1']
+    tags: ['v*.*.*', '!v1.2.1', '!v1.3.0']
 permissions:
   contents: read
 jobs:
