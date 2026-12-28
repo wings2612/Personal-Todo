@@ -55,7 +55,9 @@ if mobile:
     html = re.sub('<link rel="icon"[^>]+>', '', html)
     html = html.replace('<body>', '<body class="phone">')
     html = section(html,'<div class="brand">','<button class="nav"', '')
-    html = section(html,'<button id="menu"', '<h2>', '<button id="avatar" class="portrait" aria-label="设置"><img alt=""></button>')
+    html = section(html,'<button id="menu"', '<h2>', '<button id="menu" aria-label="侧边栏">☰</button>')
+    html = html.replace('<aside>', '<aside><div class="brand"><button class="portrait" data-page="4" aria-label="头像设置"><img alt=""></button>Ws To-Do</div>')
+    html = html.replace('<button class="nav" data-page="4"', '<button class="nav" data-page="5"><span>▤</span>任务池</button><button class="nav" data-page="4"')
     js = js[js.index('const $ ='):]
     js = js.replace('      (isFixed(slot, d)', '      alertField(d,a) + (isFixed(slot, d)')
     js = js.replace('        if (\n          start === a', '        updateAlert(n,d,a,start,f);\n        if (\n          start === a')

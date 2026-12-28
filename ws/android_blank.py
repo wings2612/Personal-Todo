@@ -11,10 +11,20 @@ def section(text, start, end, replacement):
 def blank_android(schedule, js, local):
     # Do not package private templates, even as unreachable JS.
     schedule = section(schedule, 'const START', 'const pad', 'let START = 0, END = 1440;')
-    schedule = schedule.replace('return m < 30 ?', 'return m < START ?')
+    schedule = schedule.replace('return m < 30 ?', 'return m < END - 1440 ?')
     schedule = section(schedule, 'const routine =', 'function replace(', '''
 function template() { return [{a:START,b:END,title:""}]; }
+function planningHours(wake, sleep) {
+  const parse = v => Number(v.slice(0,2))*60 + Number(v.slice(3));
+  const dayStart = parse(wake), end = parse(sleep);
+  return {dayStart, dayEnd:end + (end <= dayStart ? 1440 : 0)};
+}
 function androidWorkspace(data) {
+  if (data.dayEnd != null) {
+    START = data.dayStart;
+    END = data.dayEnd;
+    return;
+  }
   // V1.2 counted 00:00–00:29 toward yesterday. Keep that boundary for
   // existing records and reminders; new installations use calendar days.
   const old = data.dayStart === 30 || (data.dayStart == null && !!data.plans);
@@ -40,9 +50,10 @@ const fixedTasks = new Map();
 function isFixed(slot) { return !!slot.fixedId && !slot.custom && !slot.task; }
 ''')
     schedule = schedule.replace('请在 09:00 至次日 00:30 内选择有效时间', '请选择有效时间，结束时间应晚于开始时间')
-    js = js.replace('    revision = data.revision;', '''    androidWorkspace(data.state);
+    js = js.replace('    revision = data.revision;', '''    const firstRun = data.revision === 0 && !data.state.plans;
+    androidWorkspace(data.state);
     focusDay = current().day;
-    periods[0].start = START;
+
     revision = data.revision;''')
     js = re.sub(r'    habits: \[.*?\],', '    habits: [],', js)
     js = js.replace('start: 540', 'start: 0').replace('start: 780', 'start: 720').replace('start: 1140', 'start: 1080')
@@ -62,7 +73,7 @@ function minutes(v, end=false) {
 ''')
     js = js.replace('minutes(f.end)', 'minutes(f.end,true)')
     js = js.replace('00:00 至 00:30 指次日。','结束选 00:00 表示午夜。')
-    js = js.replace('value="11:15"', 'value="09:00"').replace('value="12:00"', 'value="10:00"')
+    js = js.replace('value="11:15"', """value="' + clock(START) + '" """).replace('value="12:00"', """value="' + clock(Math.min(END,START+60)) + '" """)
     js = js.replace('今天 14 点到 17 点外出，晚训保留','今天 14 点到 17 点外出')
     js = js.replace('    if (start < 780 && end > 720) throw Error("请保留午饭和休息时间");','')
     js = js.replace('s.custom || s.task || /跟课|课前|课后/.test(s.title)', 's.custom || s.task')
@@ -93,4 +104,29 @@ function minutes(v, end=false) {
     (past.length""")
     if "habits: []" not in js or "androidWorkspace(data.state)" not in js:
         raise ValueError("Android must start with an empty workspace")
+    js = js.replace('    function tick()', '    if (firstRun) configureDay();\n    function tick()')
+    js = js.replace('function render(keep = false) {', """function render(keep = false) {
+  document.body.style.setProperty("--day-height", (END-START)*1.8+"px");""")
+    js = js.replace('return periods\n    .map', 'return periods.filter(p=>p.start>=START && p.start<END)\n    .map')
+    js = js.replace('length: 24', 'length: Math.ceil((END-START)/60)').replace('d === day && m >= START','d === day && m >= START && m < END')
+    js = js.replace('i === page', '+el.dataset.page === page').replace('"统计", "设置"]','"统计", "设置", "任务池"]')
+    js = js.replace('tasks, stats, settings]', 'tasks, stats, settings, pool]')
+    js = js.replace('!t.done && !t.week', '!t.pool && !t.done && !t.week').replace('state.tasks.map(taskRow)', 'state.tasks.filter(t=>!t.pool).map(taskRow)')
+    js = js.replace('function taskEdit(t) {', """function pool() {
+  return '<div class="bar"><b>长期任务</b><button data-pool>＋ 新建</button></div>' +
+    (state.tasks.filter(t=>t.pool).map(taskRow).join("") ||
+    "<p>先记下长期任务。准备开始时，编辑任务并移到待办。</p>");
+}
+function taskEdit(t) {""")
+    js = js.replace('  if (a.task) taskEdit', '  if ("pool" in a) taskEdit({title:"",pool:true});\n  if (a.task) taskEdit')
+    js = js.replace('      "</textarea>" +', """      "</textarea>" +
+      (t.week ? "" : '<label>放入任务池<input type="checkbox" name="pool" ' + (t.pool ? "checked" : "") + '></label>') +""",1)
+    js = js.replace('if (!f.title.trim()) throw Error("请输入名称");','f.pool = !!f.pool; if (!f.title.trim()) throw Error("请输入名称");')
+    js = js.replace("结束选 00:00 表示午夜。", '规划范围：" + range({a:START,b:END}) + "')
+    local = local.replace('const start=minute(h1,m1),end=minute(h2,m2);', """
+  let start=minute(h1,m1),end=minute(h2,m2);
+  if(start>=1440 || end>1440) throw Error("请检查小时");
+  if(start<START) start+=1440;
+  if(end<=START) end+=1440;""")
+    js = js.replace('day = shift(key(new Date()), tomorrow ? 1 : 0)', 'day = shift(now.day, tomorrow ? 1 : 0)')
     return schedule, js, local

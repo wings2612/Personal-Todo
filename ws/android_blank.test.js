@@ -37,5 +37,15 @@ test("Android distribution starts empty and allows user schedules across all 24 
     assert.equal(old.plans[day].length,2);
     assert.equal(old.plans[day][1].title,"我的记录");
     assert.equal(END,1470);
+    const custom = planningHours("08:00","00:30");
+    androidWorkspace(custom);
+    assert.deepEqual(template(),[{a:480,b:1470,title:""}]);
+    assert.equal(current(new Date(2026,5,11,0,29)).day,day);
+    assert.equal(current(new Date(2026,5,11,0,30)).day,"2026-06-11");
+    assert.throws(()=>replace(template(),470,500,"early"));
+    assert.throws(()=>replace(template(),1400,1471,"late"));
+    androidWorkspace(planningHours("07:15","23:00"));
+    assert.equal(END,1380);
+    assert.equal(START,435);
   `,ctx);
 });

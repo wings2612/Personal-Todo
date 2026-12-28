@@ -38,12 +38,13 @@ function avatarSettings(){
     '</div></div><input hidden type="file" id="upload-avatar" accept="image/jpeg,image/png,image/webp"><p>请选 20 MB 以内的图片。仅保存静态头像。</p>';
 }
 function avatarClick(btn){
-  if(btn.id==="avatar") document.querySelector('[data-page="4"]').click();
   if(btn.hasAttribute("data-upload")) $("#upload-avatar").click();
   if(btn.hasAttribute("data-crop")) editAvatar();
   if(btn.hasAttribute("data-gradient")) save(n=>{delete n.avatarCrop; n.customAvatar=false},undefined,false,null);
 }
 window.wsBack=()=>{
+  if(dialog.open && $("#preview"))return true;
+  if(document.body.classList.contains("toggle") && matchMedia("(max-width:760px)").matches){document.body.classList.remove("toggle");return true}
   if(dialog.open){dialog.close();return true}
   if(fixedOpen){fixedOpen=false;render();return true}
   if(page!==0){document.querySelector('[data-page="0"]').click();return true}
@@ -74,3 +75,29 @@ window.wsInsets=(left,top,right,bottom)=>{
   for(const [key,value] of Object.entries({left,top,right,bottom}))
     css.setProperty("--safe-"+key,value+"px");
 };
+
+function configureDay() {
+  popup("每天的规划时间", `
+    <p>从起床到睡觉。睡觉时间早于起床时间时，按次日计算。</p>
+    <label>起床<input required type="time" name="wake" value="08:00"></label>
+    <label>睡觉<input required type="time" name="sleep" value="00:30"></label>
+    <strong id="preview"></strong>`, async ({wake,sleep}) => {
+    const interval = planningHours(wake,sleep);
+    if (await save(n => Object.assign(n, interval))) {
+      androidWorkspace(state);
+      focusDay = current().day;
+      render();
+    }
+  });
+  dialog.querySelector("[data-close]").remove();
+  dialog.oncancel = e => {
+    if (dialog.querySelector("#preview")) e.preventDefault();
+  };
+  const form = dialog.querySelector("form");
+  form.oninput = () => {
+    const {wake,sleep} = form.elements;
+    $("#preview").textContent = wake.value && sleep.value
+      ? wake.value + " – " + (sleep.value <= wake.value ? "次日 " : "") + sleep.value : "";
+  };
+  form.oninput();
+}
