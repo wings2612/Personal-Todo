@@ -54,14 +54,18 @@ final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func open() throws {
-        let fm = FileManager.default
-        var folder = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                appropriateFor: nil, create: true).appendingPathComponent("WsTodo")
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        var prefs = URLResourceValues()
-        prefs.isExcludedFromBackup = true
-        try folder.setResourceValues(prefs)
-        guard sqlite3_open(smokeTest ? ":memory:" : folder.appendingPathComponent("ws.sqlite").path, &db) == SQLITE_OK else {
+        var path = ":memory:"
+        if !smokeTest {
+            let fm = FileManager.default
+            var folder = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true).appendingPathComponent("WsTodo")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            var prefs = URLResourceValues()
+            prefs.isExcludedFromBackup = true
+            try folder.setResourceValues(prefs)
+            path = folder.appendingPathComponent("ws.sqlite").path
+        }
+        guard sqlite3_open(path, &db) == SQLITE_OK else {
             throw StorageError.invalid
         }
         _ = try run("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
@@ -172,7 +176,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         trace("page loaded")
         guard smokeTest else { return }
-        // Test the actual sandboxed web view and reply bridge without touching user records.
+        // Test the actual web view and reply bridge without touching user records.
         let check = """
         for (let i = 0; i < 100 && !document.querySelector('.hero'); i++) {
           await new Promise(resolve => setTimeout(resolve, 100));
@@ -184,7 +188,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         webView.callAsyncJavaScript(check, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value) where (value as? String) == "ok":
-                print("Sandboxed timeline and SQLite round trip passed")
+                print("Local timeline and SQLite round trip passed")
                 exit(0)
             default:
                 print("::error::WKWebView smoke test failed: \(result)")
@@ -208,7 +212,16 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if smokeTest { print("::error::Web content process terminated"); exit(5) }
-        webView.reload()
+        let alert = NSAlert()
+        alert.messageText = "日程页面的 WebKit 进程已退出"
+        alert.informativeText = "可重新加载本地页面。尚未保存的编辑可能丢失。"
+        alert.addButton(withTitle: "重新加载")
+        alert.addButton(withTitle: "退出")
+        if alert.runModal() == .alertFirstButtonReturn {
+            webView.load(URLRequest(url:home))
+        } else {
+            NSApp.terminate(nil)
+        }
     }
     private func fail(_ error: Error) {
         if smokeTest { print("::error::Navigation failed: \(error)"); exit(6) }

@@ -5,8 +5,8 @@ err=$(mktemp)
 trap 'rm -f "$out" "$err"' EXIT
 open -n -W --stdout "$out" --stderr "$err" "${1:-dist/Ws To-Do.app}" --args --ws-smoke-test || true
 cat "$out"
-if grep -q 'Sandboxed timeline and SQLite round trip passed' "$out"; then
-  echo "::notice::Sandboxed timeline and SQLite round trip passed"
+if grep -q 'Local timeline and SQLite round trip passed' "$out"; then
+  echo "::notice::Local timeline and SQLite round trip passed"
   exit 0
 fi
 tail -10 "$err" | cut -c1-400 | while read -r line; do echo "::warning::$line"; done

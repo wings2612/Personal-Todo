@@ -32,6 +32,6 @@ if [[ $(uname -m) == x86_64 ]]; then
 else
     mv "$work/arm64" "$binary"
 fi
-xcrun lipo -verify_arch arm64 "$binary"
+xcrun lipo "$binary" -verify_arch arm64
 codesign --force --sign - --entitlements macos/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"
