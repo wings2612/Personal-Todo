@@ -6,14 +6,14 @@
 
 | 平台 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| macOS V1.2 · Apple Silicon · macOS 13 及以上 | [下载 ZIP](https://github.com/wings2612/Personal-Todo/releases/download/v1.2/Ws-To-Do-v1.2-macOS-arm64.zip) | 解压后将 Ws To-Do.app 拖入「应用程序」 |
+| macOS V1.3.0 · Apple Silicon · macOS 13 及以上 | [下载 ZIP](https://github.com/wings2612/Personal-Todo/releases/download/mac-v1.3.0/Ws-To-Do-v1.3.0-macOS-arm64.zip) | 解压后将 Ws To-Do.app 拖入「应用程序」 |
 | Android V1.3.0 · Android 9 及以上 | [下载 APK](https://github.com/wings2612/Personal-Todo/releases/download/v1.3.0/Ws-To-Do-v1.3.0-Android.apk) | 新签名，仅全新安装。卸载旧版会清除本地数据 |
 
-Mac 版采用临时签名，未经 Apple 公证。首次打开如遇系统拦截，请先核对下载来源和 [SHA-256 校验值](https://github.com/wings2612/Personal-Todo/releases/download/v1.2/SHA256SUMS.txt)。
+Mac 版采用临时签名，未经 Apple 公证。首次打开如遇系统拦截，请先核对下载来源和 [SHA-256 校验值](https://github.com/wings2612/Personal-Todo/releases/download/mac-v1.3.0/SHA256SUMS.txt)。
 
 Android 首次安装时日程和习惯为空。点击「＋ 添加日程」开始安排，或在「设置 → 固定任务」建立自己的模板。
 
-## macOS V1.3 开发版
+## macOS V1.3
 
 - 在任务池里管理固定日常、任务和临时想法。固定日常默认收起。想法不需要截止日，准备行动时可编辑类型转成任务。
 - 点击星号将任务置顶。在「今日」的当前活动下方查看最近到期的任务。周日历支持将任务拖入灵活安排和空白时段。
@@ -33,4 +33,4 @@ Android 首次安装时日程和习惯为空。点击「＋ 添加日程」开�
 - **固定任务**　在「设置 → 固定任务」中新增、改名或删除重复安排。临时替换某天的任务后，删除替换项即可恢复当天的固定安排。
 - **任务与统计**　管理待办和周目标，按日期记录或补录习惯次数。
 
-[Android 更新说明](https://github.com/wings2612/Personal-Todo/releases/tag/v1.3.0) · [Mac 更新说明](https://github.com/wings2612/Personal-Todo/releases/tag/v1.2) · [开发与构建](ws/README.md)
+[Android 更新说明](https://github.com/wings2612/Personal-Todo/releases/tag/v1.3.0) · [Mac 更新说明](https://github.com/wings2612/Personal-Todo/releases/tag/mac-v1.3.0) · [开发与构建](ws/README.md)
