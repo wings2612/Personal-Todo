@@ -12,8 +12,9 @@
 
 ## 构建与验证
 
-在仓库根目录操作。构建时需要 Python 3.10+，运行时不需要。ws/package.py 从 frontend 生成两份本地页面，使用允许列表打包。ws/local.js 调用受限的本机键值接口。两端用各自的 SQLite 存储，Android 通过分块避免大图片超出 CursorWindow。应用不会读取旧项目的数据库。
+在仓库根目录操作。Mac 构建时需要 Python 3.9+，运行时不需要。ws/package.py 从 frontend 生成两份本地页面，使用允许列表打包。ws/local.js 调用受限的本机键值接口。两端用各自的 SQLite 存储，Android 通过分块避免大图片超出 CursorWindow。应用不会读取旧项目的数据库。
 
+- 在 Apple Silicon Mac 本地运行 `bash macos/test-local.sh` 即可构建并检查首页与 SQLite 读写。每次创建独立的 dist/trial.* 目录，不覆盖已有应用。测试使用内存数据库，退出后清空，不上传日志。
 - Mac 安装 Xcode 命令行工具后运行 `bash macos/build.sh`。输出 dist/Ws To-Do.app，已有产物时请传其他输出目录。
 - Android 使用 JDK 17、SDK 35、Build Tools 35.0.0。设置 ANDROID_HOME 后运行 `cd android && ./gradlew :app:assembleTrial`。APK 位于 app/build/outputs/apk/trial/。不包含 CPU 专用库。Wrapper 固定了 Gradle 下载校验值。
 - 在项目根目录运行 `node --test tests/*.js ws/*.test.js` 和 `python3 -B -m unittest discover -s tests`。另用 `python3 ws/check_apk.py android/app/build/outputs/apk/trial/app-trial.apk` 检查打包资源，使用 apksigner verify 检查签名。
