@@ -41,12 +41,15 @@ const routine = [
   [1425, "睡前放松"],
 ];
 function template(day) {
+  return baseSlots(dateOf(day).getDay() === 0);
+}
+function baseSlots(sunday) {
   const slots = routine.map(([a, title], i) => ({
     a,
     b: routine[i + 1]?.[0] ?? END,
     title,
   }));
-  if (!dateOf(day).getDay()) {
+  if (sunday) {
     return replace(slots, 1125, 1290, "").flatMap((s) =>
       s.a === 1125
         ? [
@@ -85,5 +88,70 @@ function replace(slots, a, b, title, task) {
       return list;
     }, []);
 }
+// The built-in title identifies a task across all of its recurring time slots.
+// User-facing names never replace it in plans, so scheduling rules stay stable.
+const fixedTasks = new Map();
+for (const sunday of [false, true]) {
+  for (const { a, b, title } of baseSlots(sunday)) {
+    if (!title) continue;
+    if (!fixedTasks.has(title)) fixedTasks.set(title, []);
+    const times = fixedTasks.get(title);
+    const existing = times.find((t) => t.a === a && t.b === b);
+    if (existing) existing.days = "每天";
+    else times.push({ a, b, days: sunday ? "周日" : "周一至周六" });
+  }
+}
+
+function isFixed(slot, day) {
+  if (slot.custom || slot.task || !slot.title) return false;
+  const sunday = dateOf(day).getDay() === 0;
+  return (
+    fixedTasks
+      .get(slot.title)
+      ?.some(
+        (t) =>
+          (t.days === "每天" || (t.days === "周日") === sunday) &&
+          slot.a >= t.a &&
+          slot.b <= t.b,
+      ) ?? false
+  );
+}
+
+function fixedName(names, original, day) {
+  const changes = names?.[original] || [];
+  for (let i = changes.length - 1; i >= 0; i--) {
+    if (changes[i].from <= day) return changes[i].name;
+  }
+  return original;
+}
+
+function slotName(names, slot, day) {
+  return isFixed(slot, day) ? fixedName(names, slot.title, day) : slot.title;
+}
+
+function renameFixed(names, original, value, from) {
+  const name = value.trim();
+  if (!fixedTasks.has(original) || !name || name.length > 100)
+    throw Error("请输入 1 到 100 个字符的任务名称");
+  const changes = (names[original] || []).filter(
+    (change) => change.from < from,
+  );
+  const last = changes[changes.length - 1]?.name ?? original;
+  if (name !== last) changes.push({ from, name });
+  if (changes.length) names[original] = changes;
+  else delete names[original];
+}
+
 if (typeof module !== "undefined")
-  module.exports = { template, replace, current, week, clock };
+  module.exports = {
+    template,
+    replace,
+    current,
+    week,
+    clock,
+    fixedTasks,
+    fixedName,
+    isFixed,
+    slotName,
+    renameFixed,
+  };

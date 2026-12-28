@@ -44,6 +44,7 @@ let state,
   busy = false,
   noticeTimer,
   stamp;
+const displayName = (slot, day) => slotName(state.fixedNames, slot, day);
 const plan = (d) => state.plans[d] ?? template(d);
 function notify(text) {
   const box = $("body > output");
@@ -67,7 +68,7 @@ async function request(url, body) {
   if (!res.ok) throw Error(data.error || "保存失败");
   return data;
 }
-async function save(change, background, prune = false) {
+async function save(change, background, prune = false, avatar) {
   if (busy) return false;
   busy = true;
   try {
@@ -78,6 +79,7 @@ async function save(change, background, prune = false) {
       revision,
       background,
       prune_wallpapers: prune,
+      avatar,
     });
     revision = result.revision;
     state = next;
@@ -121,7 +123,6 @@ function theme() {
     "--tile",
     bg.background_fit === "repeat" ? "repeat" : "no-repeat",
   );
-  $("#pet").hidden = !state.pet;
   rotate();
 }
 function rotate() {
@@ -134,13 +135,7 @@ function rotate() {
     );
     $("main").style.setProperty("--opacity", bg.background_opacity / 100);
   }
-  const n = state.auto ? Math.floor(Date.now() / MASCOT_INTERVAL_MS) : 0;
-  for (const id of ["avatar", "pet"]) {
-    const img = $("#" + id + " img");
-    const src =
-      MASCOT_GIFS[((state[id + "Index"] || 0) + n) % MASCOT_GIFS.length];
-    if (img.getAttribute("src") !== src) img.src = src;
-  }
+  showAvatar();
 }
 function render(keep = false) {
   const oldGrid = $(".scroll");
@@ -174,6 +169,7 @@ function render(keep = false) {
         ? '<button data-shift="-1" aria-label="上一期">‹</button><button data-now>今天</button><button data-shift="1" aria-label="下一期">›</button>'
         : "";
   content.innerHTML = [today, calendar, tasks, stats, settings][page]();
+  if (page === 4) showAvatar();
   if (keep && past && $("details")) $("details").open = true;
   content.scrollTop = keep ? top : 0;
   content.scrollLeft = keep ? left : 0;
@@ -194,6 +190,37 @@ function render(keep = false) {
   }
   stamp = Math.floor(Date.now() / 60000);
 }
+const periods = [
+  { start: 540, label: "上午" },
+  { start: 780, label: "下午" },
+  { start: 1140, label: "晚上" },
+];
+function agenda(slots, day) {
+  let previous;
+  return slots
+    .map((slot) => {
+      const period = periods.filter((p) => p.start <= slot.a).pop();
+      const divider =
+        period !== previous
+          ? '<div class="period">' + period.label + "</div>"
+          : "";
+      previous = period;
+      return divider + row(slot, day);
+    })
+    .join("");
+}
+function periodLines(axis) {
+  return periods
+    .map(
+      ({ start, label }) =>
+        '<div class="period-line" style="top:' +
+        (start - START) * 1.8 +
+        'px">' +
+        (axis ? "<span>" + label + "</span>" : "") +
+        "</div>",
+    )
+    .join("");
+}
 function row(s, d) {
   return (
     '<button class="row" data-slot="' +
@@ -203,7 +230,7 @@ function row(s, d) {
     '"><time>' +
     range(s) +
     "</time>" +
-    esc(s.title || "自由时间") +
+    esc(displayName(s, d) || "自由时间") +
     (!s.title ? "<em>＋ 安排</em>" : "") +
     "</button>"
   );
@@ -221,22 +248,22 @@ function today() {
     "><b>●　" +
     clock(m) +
     "　正在进行</b><div>" +
-    esc(active ? active.title || "自由时间" : "睡眠") +
+    esc(active ? displayName(active, day) || "自由时间" : "睡眠") +
     "<time>" +
     (active ? range(active) : "00:30 – 09:00") +
     "</time></div>下一项　" +
     (next
-      ? clock(next.a) + "　" + esc(next.title || "自由时间")
+      ? clock(next.a) + "　" + esc(displayName(next, day) || "自由时间")
       : "次日 00:30　睡眠") +
     "</button>" +
     (past.length
       ? "<details><summary>已过去的安排　" +
         past.length +
         "</summary>" +
-        past.map((s) => row(s, day)).join("") +
+        agenda(past, day) +
         "</details>"
       : "") +
-    future.map((s) => row(s, day)).join("") +
+    agenda(future, day) +
     state.tasks
       .filter((t) => !t.done && !t.week)
       .map(taskRow)
@@ -274,9 +301,7 @@ function calendar() {
     return (
       bar +
       "<button data-preset>特殊日安排</button><button data-reset>恢复当天模板</button>" +
-      plan(focusDay)
-        .map((s) => row(s, focusDay))
-        .join("")
+      agenda(plan(focusDay), focusDay)
     );
   if (mode === 2) {
     const first = focusDay.slice(0, 8) + "01";
@@ -301,7 +326,7 @@ function calendar() {
           esc(
             plan(d)
               .filter((s) => s.title === "跟课" || s.custom)
-              .map((s) => s.title)
+              .map((s) => displayName(s, d))
               .concat(
                 state.tasks
                   .filter((t) => t.due === d && !t.done)
@@ -348,6 +373,7 @@ function calendar() {
       )
       .join("") +
     '<div class="axis">' +
+    periodLines(true) +
     Array.from(
       { length: 16 },
       (_, i) =>
@@ -372,7 +398,8 @@ function column(d) {
     '<div class="column">' +
     plan(d)
       .map((s) => {
-        const label = range(s) + " " + (s.title || "点击安排");
+        const name = displayName(s, d);
+        const label = range(s) + " " + (name || "点击安排");
         const color = !s.title
           ? "blank"
           : s.custom
@@ -401,7 +428,7 @@ function column(d) {
           (s.b - s.a) * 1.8 +
           'px">' +
           (s.title
-            ? esc(s.title) +
+            ? esc(name) +
               (s.b - s.a >= 25
                 ? "<small>" + clock(s.a) + "–" + clock(s.b) + "</small>"
                 : "")
@@ -410,6 +437,7 @@ function column(d) {
         );
       })
       .join("") +
+    periodLines(false) +
     line +
     "</div>"
   );
@@ -477,7 +505,9 @@ function edit(d, a, id) {
   popup(
     dateLabel(d),
     '<input name="title" maxlength="100" autofocus placeholder="填写安排，留空可清除" value="' +
-      esc(state.tasks.find((t) => t.id === task)?.title || slot.title) +
+      esc(
+        state.tasks.find((t) => t.id === task)?.title || displayName(slot, d),
+      ) +
       '">' +
       (choices.length
         ? '<select name="task"><option value="">自定义安排</option>' +
@@ -501,6 +531,11 @@ function edit(d, a, id) {
       clock(slot.b) +
       '"></label>' +
       "<small>仅修改当天。00:00 至 00:30 指次日。</small>" +
+      (isFixed(slot, d)
+        ? '<button type="button" data-fixed="' +
+          esc(slot.title) +
+          '">修改固定任务名称</button>'
+        : "") +
       (slot.title
         ? '<button type="button" data-clear>清空此时段</button>'
         : ""),
@@ -512,6 +547,14 @@ function edit(d, a, id) {
           slots.some((s) => s !== slot && s.title && s.a < end && s.b > start)
         )
           throw Error("与已有安排重叠，请先调整相邻时段");
+        if (
+          start === a &&
+          end === slot.b &&
+          !f.task &&
+          isFixed(slot, d) &&
+          f.title.trim() === displayName(slot, d)
+        )
+          return;
         const cleared = replace(slots, a, slot.b, "");
         n.plans[d] = f.title.trim()
           ? replace(cleared, start, end, f.title.trim(), f.task || undefined)
@@ -639,8 +682,88 @@ function stats() {
     "</div><p>点选日期记录或补录，同一天每项只计一次。</p>"
   );
 }
-function settings() {
+let fixedOpen = false;
+
+function fixedTimes(original) {
+  const times = fixedTasks.get(original);
+  const sameDays = times.every((t) => t.days === times[0].days);
   return (
+    (sameDays ? times[0].days + "　" : "") +
+    times.map((t) => (sameDays ? "" : t.days + "　") + range(t)).join(" · ")
+  );
+}
+
+function fixedSettings() {
+  const day = current().day;
+  return (
+    '<button class="fixed-back" data-fixed-menu>‹　返回设置</button>' +
+    "<h3>固定任务</h3><p>点击名称统一改名。已单独修改的安排和空白时段不受影响。</p>" +
+    [...fixedTasks.keys()]
+      .map((original) => {
+        const name = fixedName(state.fixedNames, original, day);
+        return (
+          '<button class="fixed-row" data-fixed="' +
+          esc(original) +
+          '"><span><strong>' +
+          esc(name) +
+          "</strong>" +
+          (name === original
+            ? ""
+            : "<small>原名 · " + esc(original) + "</small>") +
+          "<small>" +
+          fixedTimes(original) +
+          "</small></span><em>改名</em></button>"
+        );
+      })
+      .join("")
+  );
+}
+
+function editFixed(original) {
+  const today = current().day;
+  const name = fixedName(state.fixedNames, original, today);
+  popup(
+    "修改固定任务",
+    "<small>" +
+      fixedTimes(original) +
+      "</small>" +
+      '<input aria-label="固定任务名称" name="name" maxlength="100" required autofocus value="' +
+      esc(name) +
+      '">' +
+      '<select name="from" aria-label="生效范围"><option value="' +
+      today +
+      '">今天及以后</option>' +
+      '<option value="">全部日期（含过去）</option></select>' +
+      "<small>所有对应时段将同步改名，单日修改除外。</small>" +
+      (state.fixedNames?.[original]
+        ? '<button type="button" data-original>恢复原名 · ' +
+          esc(original) +
+          "</button>"
+        : ""),
+    async (f) => {
+      if (
+        await save((next) => {
+          next.fixedNames ??= {};
+          renameFixed(next.fixedNames, original, f.name, f.from);
+        })
+      )
+        notify("固定任务已更新");
+    },
+  );
+  const field = $('dialog input[name="name"]');
+  field.select();
+  if ($("[data-original]"))
+    $("[data-original]").onclick = () => {
+      field.value = original;
+      field.focus();
+    };
+}
+
+function settings() {
+  if (fixedOpen) return fixedSettings();
+  return (
+    '<button class="fixed-row fixed-entry" data-fixed-menu><span><strong>固定任务</strong><small>管理每日与周日的固定任务名称</small></span><em>›</em></button>' +
+    avatarSettings() +
     '<h3>外观</h3><div class="themes">' +
     ["A", "B"]
       .map(
@@ -701,12 +824,7 @@ function settings() {
       )
       .join("") +
     "</select></label>" +
-    (bg.has_background ? "<button data-default>恢复山景</button>" : "") +
-    '<h3>个人偏好</h3><label>显示桌宠<input type="checkbox" id="showPet" ' +
-    (state.pet ? "checked" : "") +
-    '></label><label>每十分钟轮换头像与桌宠<input type="checkbox" id="auto" ' +
-    (state.auto ? "checked" : "") +
-    '></label><p>点击头像或桌宠可手动切换。</p><a href="/legacy.html">查看旧版与历史数据</a>'
+    (bg.has_background ? "<button data-default>恢复山景</button>" : "")
   );
 }
 document.addEventListener("click", (e) => {
@@ -725,12 +843,18 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   const a = btn.dataset;
   if (btn.id === "menu") document.body.classList.toggle("toggle");
-  if (btn.id === "avatar" || btn.id === "pet")
-    save((n) => {
-      const k = btn.id + "Index";
-      n[k] = (n[k] || 0) + 1;
-    });
+  avatarClick(btn);
+  if ("fixedMenu" in a) {
+    fixedOpen = !fixedOpen;
+    render();
+  }
+  if (a.fixed) {
+    dialog.close();
+    editFixed(a.fixed);
+    return;
+  }
   if (a.page) {
+    fixedOpen = false;
     page = +a.page;
     focusDay = current().day;
     if (matchMedia("(max-width:760px)").matches)
@@ -877,7 +1001,10 @@ content.onchange = (e) => {
   const el = e.target;
   if (el.id === "period") save((n) => (n.period = +el.value));
   if (el.id === "folder") importFolder(el);
-  if (el.id === "showPet") save((n) => (n.pet = el.checked));
+  if (el.id === "upload-avatar" && el.files.length) {
+    editAvatar(el.files[0]);
+    el.value = "";
+  }
   if (el.id === "auto") save((n) => (n.auto = el.checked));
   if (el.id === "opacity") save(() => {}, { background_opacity: +el.value });
   if (el.id === "fit") save(() => {}, { background_fit: el.value });
