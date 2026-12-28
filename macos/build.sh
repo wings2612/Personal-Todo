@@ -33,5 +33,17 @@ else
     mv "$work/arm64" "$binary"
 fi
 xcrun lipo "$binary" -verify_arch arm64
-codesign --force --sign - --entitlements macos/entitlements.plist "$app"
+# Keep sandbox checks mandatory for tags. Never fall back after a failed release.
+mode=${2:-trial}
+if [[ ${GITHUB_REF_TYPE:-} == tag ]]; then mode=sandbox; fi
+case "$mode" in
+    trial)
+        echo 'Mac 试用版使用临时签名，未启用 App Sandbox。'
+        codesign --force --sign - "$app"
+        ;;
+    sandbox)
+        codesign --force --sign - --entitlements macos/entitlements.plist "$app"
+        ;;
+    *) echo '签名模式须为 trial 或 sandbox' >&2; exit 1 ;;
+esac
 codesign --verify --deep --strict "$app"

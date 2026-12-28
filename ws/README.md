@@ -2,6 +2,12 @@
 
 这是两个独立客户端。设备无需安装 Python、浏览器或服务器。日程、头像、背景和指令均由本机处理。没有账户或跨设备同步，首次启动使用内置模板。与 Personal Todo 1.1.1 分开存储，无需卸载旧应用。卸载 Android 客户端会删除它的本地数据。
 
+## Mac 试用版的隔离与存储
+
+本地与非标签构建使用与 1.1.1 相同的临时签名方式，未启用 App Sandbox。应用失去了该沙盒对文件和网络的系统级限制。仅加载包内页面，页面内容安全策略默认拒绝外部连接，数据通过本地 SQLite 接口保存。试用前请核对来源。标签构建仍要求启用沙盒并通过启动测试，当前已知部分 Mac 在此配置下无法启动。
+
+试用数据库位于 `~/Library/Application Support/WsTodo/ws.sqlite`。此前沙盒构建的数据库在应用容器里，两者与 Personal Todo 1.1.1 各自独立。不会自动导入或删除旧数据。切换签名配置后原记录不会自动出现。
+
 ## 安装
 
 - macOS 13 或更新的 Apple Silicon Mac。下载 Actions 的 macos artifact，解压下载包和里面的 ZIP，把 Ws To-Do.app 拖入「应用程序」。目前为 ad hoc 临时签名，未公证。macOS 可能拦截首次启动。只在核对来源后通过「系统设置 → 隐私与安全性」允许该应用。请勿关闭系统防护。
@@ -14,7 +20,7 @@
 
 在仓库根目录操作。Mac 构建时需要 Python 3.9+，运行时不需要。ws/package.py 从 frontend 生成两份本地页面，使用允许列表打包。ws/local.js 调用受限的本机键值接口。两端用各自的 SQLite 存储，Android 通过分块避免大图片超出 CursorWindow。应用不会读取旧项目的数据库。
 
-- 在 Apple Silicon Mac 本地运行 `bash macos/test-local.sh` 即可构建并检查首页与 SQLite 读写。每次创建独立的 dist/trial.* 目录，不覆盖已有应用。测试使用内存数据库，退出后清空，不上传日志。
+- 在 Apple Silicon Mac 本地运行 `bash macos/test-local.sh` 即可构建并检查首页与 SQLite 读写。追加 `--open` 可在检查通过后定位应用并正常启动。每次创建独立的 dist/trial.* 目录，不覆盖已有应用。测试使用内存数据库，退出后清空，不上传日志。
 - Mac 安装 Xcode 命令行工具后运行 `bash macos/build.sh`。输出 dist/Ws To-Do.app，已有产物时请传其他输出目录。
 - Android 使用 JDK 17、SDK 35、Build Tools 35.0.0。设置 ANDROID_HOME 后运行 `cd android && ./gradlew :app:assembleTrial`。APK 位于 app/build/outputs/apk/trial/。不包含 CPU 专用库。Wrapper 固定了 Gradle 下载校验值。
 - 在项目根目录运行 `node --test tests/*.js ws/*.test.js` 和 `python3 -B -m unittest discover -s tests`。另用 `python3 ws/check_apk.py android/app/build/outputs/apk/trial/app-trial.apk` 检查打包资源，使用 apksigner verify 检查签名。

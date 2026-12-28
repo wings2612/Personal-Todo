@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/ws-check.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 app="$work/Ws To-Do.app"
-bash macos/build.sh "$work"
+bash macos/build.sh "$work" sandbox
 run_check() {
     local label="$1"
     if bash macos/verify.sh "$app" >"$work/$label.log" 2>&1; then

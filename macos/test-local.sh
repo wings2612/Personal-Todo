@@ -18,3 +18,7 @@ bash macos/build.sh "$output"
 echo "本地试用包位于 $output/Ws To-Do.app"
 bash macos/verify.sh "$output/Ws To-Do.app"
 echo '首页及 SQLite 读写测试通过，测试数据已随进程退出而清除。'
+if [[ ${1:-} == --open ]]; then
+    open -R "$output/Ws To-Do.app"
+    open -n "$output/Ws To-Do.app"
+fi
