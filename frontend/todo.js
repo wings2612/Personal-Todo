@@ -67,7 +67,7 @@ async function request(url, body) {
   if (!res.ok) throw Error(data.error || "保存失败");
   return data;
 }
-async function save(change, background, prune = false) {
+async function save(change, background, prune = false, avatar) {
   if (busy) return false;
   busy = true;
   try {
@@ -78,6 +78,7 @@ async function save(change, background, prune = false) {
       revision,
       background,
       prune_wallpapers: prune,
+      avatar,
     });
     revision = result.revision;
     state = next;
@@ -121,7 +122,6 @@ function theme() {
     "--tile",
     bg.background_fit === "repeat" ? "repeat" : "no-repeat",
   );
-  $("#pet").hidden = !state.pet;
   rotate();
 }
 function rotate() {
@@ -134,13 +134,7 @@ function rotate() {
     );
     $("main").style.setProperty("--opacity", bg.background_opacity / 100);
   }
-  const n = state.auto ? Math.floor(Date.now() / MASCOT_INTERVAL_MS) : 0;
-  for (const id of ["avatar", "pet"]) {
-    const img = $("#" + id + " img");
-    const src =
-      MASCOT_GIFS[((state[id + "Index"] || 0) + n) % MASCOT_GIFS.length];
-    if (img.getAttribute("src") !== src) img.src = src;
-  }
+  showAvatar();
 }
 function render(keep = false) {
   const oldGrid = $(".scroll");
@@ -174,6 +168,7 @@ function render(keep = false) {
         ? '<button data-shift="-1" aria-label="上一期">‹</button><button data-now>今天</button><button data-shift="1" aria-label="下一期">›</button>'
         : "";
   content.innerHTML = [today, calendar, tasks, stats, settings][page]();
+  if (page === 4) showAvatar();
   if (keep && past && $("details")) $("details").open = true;
   content.scrollTop = keep ? top : 0;
   content.scrollLeft = keep ? left : 0;
@@ -193,6 +188,37 @@ function render(keep = false) {
     }
   }
   stamp = Math.floor(Date.now() / 60000);
+}
+const periods = [
+  { start: 540, label: "上午" },
+  { start: 780, label: "下午" },
+  { start: 1140, label: "晚上" },
+];
+function agenda(slots, day) {
+  let previous;
+  return slots
+    .map((slot) => {
+      const period = periods.filter((p) => p.start <= slot.a).pop();
+      const divider =
+        period !== previous
+          ? '<div class="period">' + period.label + "</div>"
+          : "";
+      previous = period;
+      return divider + row(slot, day);
+    })
+    .join("");
+}
+function periodLines(axis) {
+  return periods
+    .map(
+      ({ start, label }) =>
+        '<div class="period-line" style="top:' +
+        (start - START) * 1.8 +
+        'px">' +
+        (axis ? "<span>" + label + "</span>" : "") +
+        "</div>",
+    )
+    .join("");
 }
 function row(s, d) {
   return (
@@ -233,10 +259,10 @@ function today() {
       ? "<details><summary>已过去的安排　" +
         past.length +
         "</summary>" +
-        past.map((s) => row(s, day)).join("") +
+        agenda(past, day) +
         "</details>"
       : "") +
-    future.map((s) => row(s, day)).join("") +
+    agenda(future, day) +
     state.tasks
       .filter((t) => !t.done && !t.week)
       .map(taskRow)
@@ -274,9 +300,7 @@ function calendar() {
     return (
       bar +
       "<button data-preset>特殊日安排</button><button data-reset>恢复当天模板</button>" +
-      plan(focusDay)
-        .map((s) => row(s, focusDay))
-        .join("")
+      agenda(plan(focusDay), focusDay)
     );
   if (mode === 2) {
     const first = focusDay.slice(0, 8) + "01";
@@ -348,6 +372,7 @@ function calendar() {
       )
       .join("") +
     '<div class="axis">' +
+    periodLines(true) +
     Array.from(
       { length: 16 },
       (_, i) =>
@@ -410,6 +435,7 @@ function column(d) {
         );
       })
       .join("") +
+    periodLines(false) +
     line +
     "</div>"
   );
@@ -641,6 +667,7 @@ function stats() {
 }
 function settings() {
   return (
+    avatarSettings() +
     '<h3>外观</h3><div class="themes">' +
     ["A", "B"]
       .map(
@@ -701,12 +728,7 @@ function settings() {
       )
       .join("") +
     "</select></label>" +
-    (bg.has_background ? "<button data-default>恢复山景</button>" : "") +
-    '<h3>个人偏好</h3><label>显示桌宠<input type="checkbox" id="showPet" ' +
-    (state.pet ? "checked" : "") +
-    '></label><label>每十分钟轮换头像与桌宠<input type="checkbox" id="auto" ' +
-    (state.auto ? "checked" : "") +
-    '></label><p>点击头像或桌宠可手动切换。</p><a href="/legacy.html">查看旧版与历史数据</a>'
+    (bg.has_background ? "<button data-default>恢复山景</button>" : "")
   );
 }
 document.addEventListener("click", (e) => {
@@ -725,11 +747,7 @@ document.addEventListener("click", (e) => {
   if (!btn) return;
   const a = btn.dataset;
   if (btn.id === "menu") document.body.classList.toggle("toggle");
-  if (btn.id === "avatar" || btn.id === "pet")
-    save((n) => {
-      const k = btn.id + "Index";
-      n[k] = (n[k] || 0) + 1;
-    });
+  avatarClick(btn);
   if (a.page) {
     page = +a.page;
     focusDay = current().day;
@@ -877,7 +895,10 @@ content.onchange = (e) => {
   const el = e.target;
   if (el.id === "period") save((n) => (n.period = +el.value));
   if (el.id === "folder") importFolder(el);
-  if (el.id === "showPet") save((n) => (n.pet = el.checked));
+  if (el.id === "upload-avatar" && el.files.length) {
+    editAvatar(el.files[0]);
+    el.value = "";
+  }
   if (el.id === "auto") save((n) => (n.auto = el.checked));
   if (el.id === "opacity") save(() => {}, { background_opacity: +el.value });
   if (el.id === "fit") save(() => {}, { background_fit: el.value });

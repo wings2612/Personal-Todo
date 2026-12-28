@@ -52,16 +52,12 @@ final class RhythmApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
         let input = Pipe()
         let output = Pipe()
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let project = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Projects/software")
         var environment = ProcessInfo.processInfo.environment
         if environment["PERSONAL_RHYTHM_DATA_DIR"] == nil {
             environment["PERSONAL_RHYTHM_DATA_DIR"] = support.appendingPathComponent("Personal Rhythm").path
         }
-        let legacy = environment.removeValue(forKey: "PERSONAL_RHYTHM_LEGACY_DB")
-            ?? project.appendingPathComponent("data/planner.db").path
         process.environment = environment
         process.executableURL = Bundle.main.resourceURL?.appendingPathComponent("rhythm-backend/rhythm-backend")
-        process.arguments = [legacy]
         process.standardInput = input
         process.standardOutput = output
         process.terminationHandler = { [weak self] _ in

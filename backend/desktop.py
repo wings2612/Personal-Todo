@@ -1,42 +1,15 @@
 """Private HTTP server owned by the macOS application."""
 
 import fcntl
-import os
 import secrets
-import shutil
-import sqlite3
 import sys
-from contextlib import closing
 from http.cookies import CookieError, SimpleCookie
 from http.server import ThreadingHTTPServer
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 from threading import Thread
 
 from backend.app import PlannerHandler
-from backend.config import DATA_DIR, DB_PATH, SERVER_HOST
+from backend.config import DATA_DIR, SERVER_HOST
 from backend.db import init_db
-from backend.seed import seed_if_empty
-from backend.services.notifier import run_reminders
-
-
-def import_legacy_database(source: Path) -> None:
-    if DB_PATH.exists():
-        return
-    backup = DATA_DIR / "planner-before-desktop.db"
-    if not backup.exists() and not source.is_file():
-        return
-
-    if not backup.exists():
-        with NamedTemporaryFile(dir=DATA_DIR) as staging:
-            with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as old:
-                with closing(sqlite3.connect(staging.name)) as snapshot:
-                    old.backup(snapshot)
-            os.link(staging.name, backup)
-
-    with NamedTemporaryFile(dir=DATA_DIR) as staging:
-        shutil.copyfile(backup, staging.name)
-        os.link(staging.name, DB_PATH)
 
 
 class DesktopHandler(PlannerHandler):
@@ -98,14 +71,11 @@ def main():
         except BlockingIOError:
             raise RuntimeError("此数据目录已由另一个 Personal Todo 窗口使用。") from None
 
-        import_legacy_database(Path(sys.argv[1]))
         init_db()
-        seed_if_empty()
         with ThreadingHTTPServer((SERVER_HOST, 0), DesktopHandler) as server:
             server.daemon_threads = False
             server.token = secrets.token_hex(32)
             Thread(target=stop_when_app_exits, args=(server,), daemon=True).start()
-            Thread(target=run_reminders, daemon=True).start()
             print(f"http://{SERVER_HOST}:{server.server_port}/__desktop/{server.token}", flush=True)
             server.serve_forever()
 
