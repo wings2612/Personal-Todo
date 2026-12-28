@@ -1,89 +1,30 @@
-name: Verify Android 1.3
+name: Prepare Android 1.3 for offline signing
 on:
   push:
     branches: ['release/android-130-check']
 permissions:
-  contents: read
+  contents: write
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: 3151e93410d4586fa5544ccc9e1bdb7569df4c93
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Check runner SDK
-        run: |
-          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
-          fi
-      - name: Check original signing key availability
-        env:
-          WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
-        run: |
-          if [[ -z "$WS_KEY_BASE64" ]]; then echo "::warning::Original signing key unavailable"; fi
-      - name: Signed release APK
-        env:
-          WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
-          WS_KEY_ALIAS: ${{ secrets.WS_KEY_ALIAS }}
-          WS_STORE_PASSWORD: ${{ secrets.WS_STORE_PASSWORD }}
-          WS_KEY_PASSWORD: ${{ secrets.WS_KEY_PASSWORD }}
-        run: |
-          set -eu
-          umask 077
-          for field in WS_KEY_BASE64 WS_KEY_ALIAS WS_STORE_PASSWORD WS_KEY_PASSWORD; do
-            if [[ -z "${!field}" ]]; then echo "::error::Missing $field"; exit 1; fi
-          done
-          export WS_KEYSTORE="$RUNNER_TEMP/ws.jks"
-          trap 'rm -f "$WS_KEYSTORE"' EXIT
-          printf %s "$WS_KEY_BASE64" | tr -d '[:space:]' | base64 -d >"$WS_KEYSTORE" || { echo "::error::Invalid Base64"; exit 1; }
-          python3 - <<'PYCODE'
-          import os, pathlib
-          data = pathlib.Path(os.environ['WS_KEYSTORE']).read_bytes()
-          if not data.startswith((bytes.fromhex("feedfeed"),bytes.fromhex("cececece"),b"0")):
-              print("::error::Unrecognized keystore format"); raise SystemExit(1)
-          PYCODE
-          unset WS_KEY_BASE64
-          keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD >/dev/null 2>&1 || { echo "::error::Cannot open keystore with WS_STORE_PASSWORD"; exit 1; }
-          keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD -alias "$WS_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::WS_KEY_ALIAS not found"; exit 1; }
-      - name: Build and check unsigned Android assets
-        run: |
+      - run: |
+          node --test tests/*.js ws/*.test.js
+          python3 -B -m unittest discover -s tests
           cd android
           ./gradlew :app:assembleRelease
-          python3 ../ws/check_apk.py app/build/outputs/apk/release/*.apk
-      - name: Sign Android
-        env:
-          WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
-          WS_KEY_ALIAS: ${{ secrets.WS_KEY_ALIAS }}
-          WS_STORE_PASSWORD: ${{ secrets.WS_STORE_PASSWORD }}
-          WS_KEY_PASSWORD: ${{ secrets.WS_KEY_PASSWORD }}
-        run: |
-          umask 077
-          WS_KEYSTORE="$RUNNER_TEMP/ws.jks"
-          trap 'rm -f "$WS_KEYSTORE"' EXIT
-          printf %s "$WS_KEY_BASE64" | tr -d '[:space:]' | base64 -d >"$WS_KEYSTORE"
-          unset WS_KEY_BASE64
-          zipalign="$ANDROID_HOME/build-tools/35.0.0/zipalign"
-          "$zipalign" -f 4 android/app/build/outputs/apk/release/*unsigned.apk "$RUNNER_TEMP/aligned.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$WS_KEYSTORE" --ks-key-alias "$WS_KEY_ALIAS" --ks-pass env:WS_STORE_PASSWORD --key-pass env:WS_KEY_PASSWORD --out Ws-To-Do-v1.3.0-Android.apk "$RUNNER_TEMP/aligned.apk" 2>/dev/null || { echo "::error::Signing failed, check WS_KEY_PASSWORD and private key entry"; exit 1; }
-      - run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Ws-*.apk
-          python3 ws/check_apk.py Ws-*.apk
-      - name: Verify against previous official certificate
-        env:
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 app/build/outputs/apk/release/*unsigned.apk ../aligned.bin
+          python3 ../ws/check_apk.py ../aligned.bin
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v1.2.1 -p '*.apk' -O "$RUNNER_TEMP/previous.apk"
-          echo "c8160bfc2c0f0f25d3328503fd2426dc99360ff4332bb8d3996e1a10f7e22eec  $RUNNER_TEMP/previous.apk" | sha256sum -c -
-          cert() {
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$1" | grep 'certificate SHA-256 digest:'
-          }
-          old=$(cert "$RUNNER_TEMP/previous.apk")
-          new=$(cert Ws-*.apk)
-          test -n "$old" && test "$new" = "$old"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: android
-          path: Ws-*.apk
-          if-no-files-found: error
+          test "$(gh release view v1.3.0 --json isDraft -q .isDraft)" = true
+          gh release upload v1.3.0 aligned.bin
