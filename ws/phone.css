@@ -23,3 +23,16 @@
 .phone dialog{max-height:90dvh;overflow:auto}
 .phone article,.phone .scroll{scrollbar-width:none}
 @media(max-height:420px){.phone aside{display:none}.phone .hero{margin:0 0 8px}.phone .hero time{display:inline;margin-left:8px}}
+/* Draw to the glass, keeping the controls inside the system insets. */
+:root{--safe-top:0px;--safe-bottom:0px;--safe-left:0px;--safe-right:0px}
+.phone main{padding:calc(14px + var(--safe-top)) calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left))}
+.phone aside{padding:4px calc(6px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(6px + var(--safe-left))}
+.phone dialog{max-height:calc(90dvh - var(--safe-top) - var(--safe-bottom))}
+.phone .column,.phone .axis{height:2592px}
+@media(max-height:420px){.phone main{padding-bottom:calc(10px + var(--safe-bottom))}}
+.phone{background:var(--surface,#fcfdff)}
+.phone.scenic main::before{position:fixed}
+.phone aside,html[data-mode=dark] .phone aside{position:relative;background:transparent;border:0}
+.phone.scenic aside .nav{color:white;text-shadow:0 1px 4px #162940aa}
+.phone.scenic aside .nav.active{background:#ffffff30}
+.phone .hero .arrange{font-size:15px;margin-top:14px;display:block;color:inherit}

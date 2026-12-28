@@ -1,6 +1,6 @@
-# Ws To-Do V1.2 · 开发与构建
+# Ws To-Do · 开发与构建
 
-[下载与安装](../README.md) · [应用版本 1.2.0](VERSION)
+[下载与安装](../README.md) · [macOS 版本](VERSION) · [Android 版本](../android/VERSION)
 
 两个客户端共用 `frontend/` 的界面和日程逻辑。`ws/package.py` 打包本地资源，`ws/local.js` 通过 Swift 或 Kotlin 接口读写设备上的 SQLite 数据库。
 
@@ -25,6 +25,6 @@ python3 -B -m unittest discover -s tests
 python3 ws/check_apk.py android/app/build/outputs/apk/trial/app-trial.apk
 ```
 
-发布前更新 [VERSION](VERSION)，在两端验证离线启动、跨天切换和重启后数据保留。
+Android 构建始终使用空白模板。发布前更新对应平台的版本文件，双平台标签发布时两者须一致，在两端验证离线启动、跨天切换和重启后数据保留。
 
 Android 正式包沿用 `io.github.wings2612.wstodo` 和原签名密钥。密钥库与密码分开备份，禁止提交到仓库。[GitHub Actions](../.github/workflows/ws.yml) 正式签名需要配置 `WS_KEY_BASE64`、`WS_KEY_ALIAS`、`WS_STORE_PASSWORD` 和 `WS_KEY_PASSWORD`。

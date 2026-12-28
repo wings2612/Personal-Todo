@@ -16,6 +16,62 @@ class MainActivity : Activity() {
     private lateinit var store: Store
     private var picker: ValueCallback<Array<Uri>>? = null
 
+    private var safeArea = "0,0,0,0"
+    private fun sendInsets() {
+        web.evaluateJavascript("window.wsInsets?.($safeArea)", null)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun edgeToEdge(container: android.widget.FrameLayout) {
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            decor.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        web.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        container.setOnApplyWindowInsetsListener { view, insets ->
+            val edges = if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
+                // Resize the viewport for the keyboard only. Backgrounds extend under system bars.
+                view.setPadding(0,0,0,keyboard)
+                listOf(bars.left,bars.top,bars.right,if (keyboard > 0) 0 else bars.bottom)
+            } else {
+                listOf(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,insets.systemWindowInsetBottom)
+            }
+            safeArea = edges.joinToString(",") { (it / resources.displayMetrics.density).toString() }
+            sendInsets()
+            if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else insets.consumeSystemWindowInsets()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun barIcons(lightTop: Boolean, lightBottom: Boolean) {
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= 30) {
+            val status = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            val nav = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(
+                (if (lightTop) status else 0) or (if (lightBottom) nav else 0), status or nav)
+        } else {
+            val status = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            val nav = android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            decor.systemUiVisibility = (decor.systemUiVisibility and (status or nav).inv()) or
+                (if (lightTop) status else 0) or (if (lightBottom) nav else 0)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -23,14 +79,7 @@ class MainActivity : Activity() {
         web = WebView(this)
         val container = android.widget.FrameLayout(this)
         container.addView(web)
-        if (Build.VERSION.SDK_INT >= 35) {
-            container.setOnApplyWindowInsetsListener { view, insets ->
-                val safe = insets.getInsets(WindowInsets.Type.systemBars() or
-                    WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-                view.setPadding(safe.left,safe.top,safe.right,safe.bottom)
-                WindowInsets.CONSUMED
-            }
-        }
+        edgeToEdge(container)
         web.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -41,6 +90,9 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(store,"WsStorage")
         web.addJavascriptInterface(object {
+            @JavascriptInterface fun setBarIcons(lightTop: Boolean, lightBottom: Boolean) {
+                runOnUiThread { barIcons(lightTop,lightBottom) }
+            }
             @JavascriptInterface fun isDark(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
             @JavascriptInterface fun requestPermission() {
                 if (Build.VERSION.SDK_INT >= 33 && !Reminders.allowed(this@MainActivity)) {
@@ -50,6 +102,7 @@ class MainActivity : Activity() {
         },"WsAlerts")
         // Synthetic HTTPS origin, served entirely from APK assets. No HTTP server.
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) { sendInsets() }
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse {
                 val name = req.url.path.orEmpty().removePrefix("/")

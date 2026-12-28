@@ -3,7 +3,7 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersion = rootProject.file('../ws/VERSION').text.trim()
+def appVersion = rootProject.file('VERSION').text.trim()
 def parts = appVersion.split(/\./).collect { it.toInteger() }
 android {
     namespace 'io.github.wings2612.wstodo'

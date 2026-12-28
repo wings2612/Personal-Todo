@@ -69,3 +69,8 @@ function updateAlert(next,d,a,start,f){
 function systemMode(){
   return window.WsAlerts?.isDark?.() ? "dark" : "light";
 }
+window.wsInsets=(left,top,right,bottom)=>{
+  const css=document.documentElement.style;
+  for(const [key,value] of Object.entries({left,top,right,bottom}))
+    css.setProperty("--safe-"+key,value+"px");
+};

@@ -17,3 +17,9 @@ with ZipFile(sys.argv[1]) as apk:
         if b"mascot" in apk.read(n).lower():
             raise SystemExit(f"Unexpected desktop avatar reference in {n}")
     print("Verified offline assets:", sorted(assets))
+    code = "\n".join(apk.read(n).decode("utf-8") for n in assets if n.endswith((".html", ".js")))
+    if "habits: []" not in code or "const fixedTasks = new Map();" not in code:
+        raise SystemExit("Missing empty Android defaults")
+    for marker in ("const routine =", "数学（论文）", "英语单词", "睡前放松", "跟课", "晚训", "领工资", "摄影", "特殊日安排"):
+        if marker in code:
+            raise SystemExit("Personal preset found in Android assets")

@@ -47,7 +47,11 @@ js = js.replace('    setInterval(tick, 5000);', '''    setInterval(() => { if (!
 js = js.replace('crypto.randomUUID()', 'localId()')
 avatar = section(read('avatar.js'), 'function avatarURL()', 'function showAvatar()', 'function avatarURL(){ return avatarData; }')
 css = read('todo.css') + '\n' + (here / 'appearance.css').read_text()
+schedule = read('schedule.js')
+local = (here/'local.js').read_text()
 if mobile:
+    from android_blank import blank_android
+    schedule, js, local = blank_android(schedule, js, local)
     html = re.sub('<link rel="icon"[^>]+>', '', html)
     html = html.replace('<body>', '<body class="phone">')
     html = section(html,'<div class="brand">','<button class="nav"', '')
@@ -72,10 +76,10 @@ else:
         else:
             shutil.copyfile(origin,out/'assets'/name)
 
-for name in ('assets/mountains.svg', 'schedule.js'):
-    shutil.copyfile(src/name,out/name)
+shutil.copyfile(src/'assets/mountains.svg',out/'assets/mountains.svg')
+(out/'schedule.js').write_text(schedule)
 write('index.html', html)
 write('avatar.js',avatar)
 write('todo.js',js)
 write('todo.css',css)
-shutil.copyfile(here/'local.js',out/'local.js')
+(out/'local.js').write_text(local)

@@ -9,7 +9,7 @@ on:
         description: Trial packages
   push:
     branches: ['feature/ws-todo-1.2']
-    tags: ['v*.*.*']
+    tags: ['v*.*.*', '!v1.2.1']
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,7 @@ jobs:
           python3 -m unittest discover -s tests
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$(cat ws/VERSION)"
+            test "$GITHUB_REF_NAME" = "v$(cat android/VERSION)"
           fi
   macos:
     needs: verify
@@ -62,7 +63,7 @@ jobs:
         run: |
           cd android
           ./gradlew :app:assembleTrial
-          cp app/build/outputs/apk/trial/app-trial.apk "../Ws-To-Do-v$(cat ../ws/VERSION)-Android-trial.apk"
+          cp app/build/outputs/apk/trial/app-trial.apk "../Ws-To-Do-v$(cat VERSION)-Android-trial.apk"
       - name: Signed release APK
         if: github.ref_type == 'tag'
         env:
@@ -80,7 +81,7 @@ jobs:
           unset WS_KEY_BASE64
           cd android
           ./gradlew --no-daemon :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "../Ws-To-Do-v$(cat ../ws/VERSION)-Android.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../Ws-To-Do-v$(cat VERSION)-Android.apk"
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Ws-*.apk
           python3 ws/check_apk.py Ws-*.apk
