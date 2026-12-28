@@ -23,11 +23,6 @@ jobs:
           WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
         run: |
           if [[ -z "$WS_KEY_BASE64" ]]; then echo "::warning::Original signing key unavailable"; fi
-      - name: Build and check unsigned Android assets
-        run: |
-          cd android
-          ./gradlew :app:assembleRelease
-          python3 ../ws/check_apk.py app/build/outputs/apk/release/*.apk
       - name: Signed release APK
         env:
           WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
@@ -42,11 +37,30 @@ jobs:
           done
           export WS_KEYSTORE="$RUNNER_TEMP/ws.jks"
           trap 'rm -f "$WS_KEYSTORE"' EXIT
-          printf %s "$WS_KEY_BASE64" | base64 -d >"$WS_KEYSTORE"
+          printf %s "$WS_KEY_BASE64" | tr -d '[:space:]' | base64 -d >"$WS_KEYSTORE" || { echo "::error::Invalid Base64"; exit 1; }
           unset WS_KEY_BASE64
+          keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD >/dev/null 2>&1 || { echo "::error::Cannot open keystore with WS_STORE_PASSWORD"; exit 1; }
+          keytool -list -keystore "$WS_KEYSTORE" -storepass:env WS_STORE_PASSWORD -alias "$WS_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::WS_KEY_ALIAS not found"; exit 1; }
+      - name: Build and check unsigned Android assets
+        run: |
           cd android
-          ./gradlew --no-daemon :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "../Ws-To-Do-v$(cat VERSION)-Android.apk"
+          ./gradlew :app:assembleRelease
+          python3 ../ws/check_apk.py app/build/outputs/apk/release/*.apk
+      - name: Sign Android
+        env:
+          WS_KEY_BASE64: ${{ secrets.WS_KEY_BASE64 }}
+          WS_KEY_ALIAS: ${{ secrets.WS_KEY_ALIAS }}
+          WS_STORE_PASSWORD: ${{ secrets.WS_STORE_PASSWORD }}
+          WS_KEY_PASSWORD: ${{ secrets.WS_KEY_PASSWORD }}
+        run: |
+          umask 077
+          WS_KEYSTORE="$RUNNER_TEMP/ws.jks"
+          trap 'rm -f "$WS_KEYSTORE"' EXIT
+          printf %s "$WS_KEY_BASE64" | tr -d '[:space:]' | base64 -d >"$WS_KEYSTORE"
+          unset WS_KEY_BASE64
+          zipalign="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          "$zipalign" -f 4 android/app/build/outputs/apk/release/*unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$WS_KEYSTORE" --ks-key-alias "$WS_KEY_ALIAS" --ks-pass env:WS_STORE_PASSWORD --key-pass env:WS_KEY_PASSWORD --out Ws-To-Do-v1.3.0-Android.apk "$RUNNER_TEMP/aligned.apk" 2>/dev/null || { echo "::error::Signing failed, check WS_KEY_PASSWORD and private key entry"; exit 1; }
       - run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Ws-*.apk
           python3 ws/check_apk.py Ws-*.apk
