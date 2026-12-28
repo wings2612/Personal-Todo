@@ -26,13 +26,14 @@ jobs:
   macos:
     needs: verify
     if: inputs.platform != 'android'
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - name: Build and package Apple Silicon app
+        timeout-minutes: 4
         run: |
           bash macos/build.sh
-          "dist/Ws To-Do.app/Contents/MacOS/WsTodo" --ws-smoke-test
+          bash macos/verify.sh
           ditto -c -k --keepParent "dist/Ws To-Do.app" "Ws-To-Do-v$(cat ws/VERSION)-macOS-arm64.zip"
       - uses: actions/upload-artifact@v6
         with:

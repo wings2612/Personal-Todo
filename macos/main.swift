@@ -193,6 +193,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
     }
     func applicationDidBecomeActive(_ notification: Notification) {
+        guard phase == "page loaded" else { return }
         view?.evaluateJavaScript("window.wsResume?.()",completionHandler:nil)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { true }
