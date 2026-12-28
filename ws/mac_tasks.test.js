@@ -29,7 +29,17 @@ test("Mac task pool works with legacy tasks and leaves the calendar intact", t =
     assert.equal(canBook(idea,day),false);
     assert.equal(canBook(task,day),true);
     assert.equal(canBook({...task,week:"2026-09-21"},day),false);
-    assert.match(tasks(), /<details><summary>固定日常/);
+    const saved = {};
+    const content = {querySelector: selector => saved[selector]};
+    assert.deepEqual(Array.from(tasks().matchAll(/<summary>(.*?)<[/]summary>/g), m=>m[1]),
+      ["临时想法","任务","固定任务"]);
+    assert.match(tasks(), /data-group="ideas" open>/);
+    assert.match(tasks(), /data-group="tasks" open>/);
+    assert.match(tasks(), /data-group="fixed">/);
+    saved['details[data-group="ideas"]'] = {open:false};
+    saved['details[data-group="fixed"]'] = {open:true};
+    assert.match(tasks(), /data-group="ideas">/);
+    assert.match(tasks(), /data-group="fixed" open>/);
     assert.doesNotMatch(tasks(),/Legacy/);
     assert.match(completed(),/Legacy/);
     const slots=template(day);

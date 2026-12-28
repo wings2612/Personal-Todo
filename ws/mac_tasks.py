@@ -14,6 +14,7 @@ def mac_tasks(html, js, css):
         '''<button class="nav" data-page="5"><svg width="19" height="19" viewBox="0 0 24 24"
         fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/>
         <path d="m7 12 3 3 7-7"/></svg>已完成</button><button class="nav" data-page="3">''')
+    change('if (keep && past && $("details"))', 'if (page === 0 && keep && past && $("details"))')
     change("i === page", "+el.dataset.page === page")
     change('"任务", "统计", "设置"]', '"任务池", "统计", "设置", "已完成"]')
     change('tasks, stats, settings]', 'tasks, stats, settings, completed]')
