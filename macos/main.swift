@@ -3,6 +3,7 @@ import WebKit
 import SQLite3
 
 enum StorageError: Error { case invalid }
+private let smokeTest = CommandLine.arguments.contains("--ws-smoke-test")
 let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
 final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
@@ -33,7 +34,7 @@ final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
         var prefs = URLResourceValues()
         prefs.isExcludedFromBackup = true
         try folder.setResourceValues(prefs)
-        guard sqlite3_open(folder.appendingPathComponent("ws.sqlite").path, &db) == SQLITE_OK else {
+        guard sqlite3_open(smokeTest ? ":memory:" : folder.appendingPathComponent("ws.sqlite").path, &db) == SQLITE_OK else {
             throw StorageError.invalid
         }
         _ = try run("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
@@ -106,6 +107,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
         NSApp.mainMenu = menu
         do { try store.open() } catch {
+            if smokeTest { print("::error::Unable to open isolated SQLite store"); exit(2) }
             let alert = NSAlert()
             alert.messageText = "无法打开 Ws To-Do 本地数据库"
             alert.runModal()
@@ -129,6 +131,34 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         let web = Bundle.main.resourceURL!.appendingPathComponent("web")
         entry = web.appendingPathComponent("index.html")
         view.loadFileURL(entry, allowingReadAccessTo:web)
+        if smokeTest {
+            DispatchQueue.main.asyncAfter(deadline:.now()+30) {
+                print("::error::Timed out loading the packaged timeline")
+                exit(3)
+            }
+        }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard smokeTest else { return }
+        // Test the actual sandboxed web view and reply bridge without touching user records.
+        let check = """
+        for (let i = 0; i < 100 && !document.querySelector('.hero'); i++) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        if (!document.querySelector('.hero')) return 'timeline unavailable';
+        await storage({put:{workspace:'smoke'}});
+        return (await storage({get:'workspace'})) === 'smoke' ? 'ok' : 'storage unavailable';
+        """
+        webView.callAsyncJavaScript(check, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value) where (value as? String) == "ok":
+                print("Sandboxed timeline and SQLite round trip passed")
+                exit(0)
+            default:
+                print("::error::WKWebView smoke test failed: \(result)")
+                exit(4)
+            }
+        }
     }
     func applicationDidBecomeActive(_ notification: Notification) {
         view?.evaluateJavaScript("window.wsResume?.()",completionHandler:nil)

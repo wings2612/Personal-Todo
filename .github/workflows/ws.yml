@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          node --test tests/*.js
+          node --test tests/*.js ws/*.test.js
           python3 -m unittest discover -s tests
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$(cat ws/VERSION)"
@@ -32,6 +32,7 @@ jobs:
       - name: Build and package Apple Silicon app
         run: |
           bash macos/build.sh
+          "dist/Ws To-Do.app/Contents/MacOS/WsTodo" --ws-smoke-test
           ditto -c -k --keepParent "dist/Ws To-Do.app" "Ws-To-Do-v$(cat ws/VERSION)-macOS-arm64.zip"
       - uses: actions/upload-artifact@v6
         with:
