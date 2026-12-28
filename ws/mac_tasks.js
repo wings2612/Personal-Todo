@@ -33,12 +33,16 @@ function taskRow(t) {
 function tasks() {
   const open = prioritized(state.tasks.filter(t => !t.done));
   const rows = idea => open.filter(t => (t.kind === "idea") === idea).map(taskRow).join("");
-  return `<details><summary>固定日常</summary>
-      <button data-add-fixed>＋ 新增固定任务</button>${fixedRows()}</details>
-    <div class="bar"><b>任务</b><button data-new-task>＋ 任务</button><button data-goal>＋ 本周目标</button></div>
-    ${rows(false)}
-    <div class="bar"><b>临时想法</b><button data-idea>＋ 想法</button></div>
-    ${rows(true)}`;
+  // Read the existing groups before render replaces the article.
+  function group(key, title, body, expanded = true) {
+    const previous = content.querySelector(`details[data-group="${key}"]`);
+    const show = previous?.open ?? expanded;
+    return `<details class="pool-group" data-group="${key}"${show ? " open" : ""}>
+      <summary>${title}</summary>${body}</details>`;
+  }
+  return group("ideas", "临时想法", '<button data-idea>＋ 想法</button>' + rows(true)) +
+    group("tasks", "任务", '<button data-new-task>＋ 任务</button><button data-goal>＋ 本周目标</button>' + rows(false)) +
+    group("fixed", "固定任务", '<button data-add-fixed>＋ 新增固定任务</button>' + fixedRows(), false);
 }
 
 function completed() {

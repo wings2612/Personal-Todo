@@ -4,3 +4,19 @@
 .pool-row [data-star][aria-pressed=true] { color:#d68a12 }
 .pool-row.finishing .check { background:var(--blue); color:white; animation:check-pop .32s ease-out }
 @keyframes check-pop { 45% { transform:scale(1.25) } }
+.pool-group { margin-bottom:16px }
+.pool-group > summary {
+  color:#000;
+  font:600 16px/1.5 -apple-system, Arial, sans-serif;
+  text-shadow:none;
+  padding:8px 0;
+  cursor:pointer;
+}
+.pool-group[open] .pool-row { opacity:1 }
+.scenic .pool-group > summary,
+html[data-mode=dark] .pool-group > summary {
+  color:#000;
+  background:#fffffff0;
+  border-radius:8px;
+  padding-inline:12px;
+}
