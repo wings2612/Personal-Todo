@@ -26,7 +26,7 @@ jobs:
   macos:
     needs: verify
     if: inputs.platform != 'android'
-    runs-on: macos-latest
+    runs-on: ${{ github.ref_type != 'tag' && contains(github.event.head_commit.message, '[intel-test]') && 'macos-15-intel' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - name: Build and package Apple Silicon app
@@ -34,7 +34,9 @@ jobs:
         run: |
           bash macos/build.sh
           bash macos/verify.sh
-          ditto -c -k --keepParent "dist/Ws To-Do.app" "Ws-To-Do-v$(cat ws/VERSION)-macOS-arm64.zip"
+          arch=arm64
+          if [[ $(uname -m) == x86_64 ]]; then arch=universal; fi
+          ditto -c -k --keepParent "dist/Ws To-Do.app" "Ws-To-Do-v$(cat ws/VERSION)-macOS-$arch.zip"
       - uses: actions/upload-artifact@v6
         with:
           name: macos

@@ -24,6 +24,14 @@ for size in 16 32 128 256 512; do
     sips -z "$((size*2))" "$((size*2))" frontend/assets/mascot.png --out "$work/AppIcon.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$work/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 -O macos/main.swift -o "$app/Contents/MacOS/WsTodo"
+binary="$app/Contents/MacOS/WsTodo"
+xcrun swiftc -swift-version 5 -target arm64-apple-macosx13.0 -O macos/main.swift -o "$work/arm64"
+if [[ $(uname -m) == x86_64 ]]; then
+    xcrun swiftc -swift-version 5 -target x86_64-apple-macosx13.0 -O macos/main.swift -o "$work/x86_64"
+    xcrun lipo -create "$work/arm64" "$work/x86_64" -output "$binary"
+else
+    mv "$work/arm64" "$binary"
+fi
+xcrun lipo -verify_arch arm64 "$binary"
 codesign --force --sign - --entitlements macos/entitlements.plist "$app"
 codesign --verify --deep --strict "$app"
