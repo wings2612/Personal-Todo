@@ -21,8 +21,10 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store = Store(applicationContext)
         web = WebView(this)
+        val container = android.widget.FrameLayout(this)
+        container.addView(web)
         if (Build.VERSION.SDK_INT >= 35) {
-            web.setOnApplyWindowInsetsListener { view, insets ->
+            container.setOnApplyWindowInsetsListener { view, insets ->
                 val safe = insets.getInsets(WindowInsets.Type.systemBars() or
                     WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 view.setPadding(safe.left,safe.top,safe.right,safe.bottom)
@@ -38,6 +40,14 @@ class MainActivity : Activity() {
             cacheMode = WebSettings.LOAD_NO_CACHE
         }
         web.addJavascriptInterface(store,"WsStorage")
+        web.addJavascriptInterface(object {
+            @JavascriptInterface fun isDark(): Boolean = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            @JavascriptInterface fun requestPermission() {
+                if (Build.VERSION.SDK_INT >= 33 && !Reminders.allowed(this@MainActivity)) {
+                    runOnUiThread { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),43) }
+                }
+            }
+        },"WsAlerts")
         // Synthetic HTTPS origin, served entirely from APK assets. No HTTP server.
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
@@ -70,7 +80,7 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        setContentView(web)
+        setContentView(container)
         web.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
@@ -87,6 +97,13 @@ class MainActivity : Activity() {
         val valid=uris.distinct().filter { it.scheme=="content" && it.authority!=packageName }
         picker?.onReceiveValue(if(valid.isEmpty()) null else valid.toTypedArray())
         picker=null
+    }
+    override fun onRequestPermissionsResult(code:Int, permissions:Array<out String>, results:IntArray) {
+        super.onRequestPermissionsResult(code,permissions,results)
+        if(code==43 && !Reminders.allowed(this)) {
+            web.evaluateJavascript("if(document.getElementById('ws-alert')) document.getElementById('ws-alert').checked=false",null)
+            android.widget.Toast.makeText(this,"未允许通知，日程仍会保存",android.widget.Toast.LENGTH_LONG).show()
+        }
     }
     override fun onConfigurationChanged(config: Configuration) {
         super.onConfigurationChanged(config)

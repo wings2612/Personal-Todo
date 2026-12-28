@@ -53,6 +53,11 @@ if mobile:
     html = section(html,'<div class="brand">','<button class="nav"', '')
     html = section(html,'<button id="menu"', '<h2>', '<button id="avatar" class="portrait" aria-label="设置"><img alt=""></button>')
     js = js[js.index('const $ ='):]
+    js = js.replace('      (isFixed(slot, d)', '      alertField(d,a) + (isFixed(slot, d)')
+    js = js.replace('        if (\n          start === a', '        updateAlert(n,d,a,start,f);\n        if (\n          start === a')
+    js = js.replace('delete n.plans[focusDay];','delete n.plans[focusDay]; n.alerts=n.alerts?.filter(k=>!k.startsWith(focusDay+"/"));')
+    js = js.replace('scroll.scrollLeft = column.offsetLeft - 100;', 'scroll.scrollLeft = column.offsetLeft - 50;')
+
     js = js.replace('导入轮换文件夹','选择轮换图片').replace('webkitdirectory multiple','accept="image/*" multiple')
     js = js.replace('  if (el.id === "auto") save((n) => (n.auto = el.checked));','')
     js = js.replace('  if (el.id === "upload-avatar" && el.files.length) {\n    editAvatar(el.files[0]);','  if (el.id === "upload-avatar" && el.files.length) {\n    staticAvatar(el.files[0]);')

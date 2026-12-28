@@ -7,7 +7,7 @@ import android.webkit.JavascriptInterface
 import org.json.JSONObject
 
 // Keep large photos below Android's CursorWindow limit, including on older phones.
-class Store(context: Context): SQLiteOpenHelper(context,"ws.sqlite",null,1) {
+class Store(private val context: Context): SQLiteOpenHelper(context,"ws.sqlite",null,1) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE kv(k TEXT,part INTEGER,v BLOB NOT NULL,PRIMARY KEY(k,part))")
     }
@@ -55,6 +55,7 @@ class Store(context: Context): SQLiteOpenHelper(context,"ws.sqlite",null,1) {
                 }
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
+            if(changes.has("workspace")) runCatching { Reminders.schedule(context, changes.getString("workspace")) }
             "ok"
         }
     } catch (_: Exception) { null }

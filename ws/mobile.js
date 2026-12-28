@@ -49,3 +49,23 @@ window.wsBack=()=>{
   if(page!==0){document.querySelector('[data-page="0"]').click();return true}
   return false;
 };
+function alertField(day,start){
+  const checked=state.alerts?.includes(day+"/"+start);
+  return '<label>开始时提醒（可能延迟）<input type="checkbox" name="alert" id="ws-alert" '+(checked?'checked':'')+'></label>';
+}
+document.addEventListener("change",event=>{
+  if(event.target.id==="ws-alert"&&event.target.checked) window.WsAlerts?.requestPermission();
+});
+function updateAlert(next,d,a,start,f){
+  next.alerts=(next.alerts||[]).filter(k=>k!==d+"/"+a);
+  if(!f.alert||!f.title.trim())return;
+  const time=new Date(d+"T00:00:00");
+  time.setMinutes(start);
+  if(time<=new Date())throw Error("提醒时间已过，请选择未来时间");
+  next.alerts.push(d+"/"+start);
+}
+// System theme changes are forwarded by the native host even when WebView uses
+// a fixed light Activity theme.
+function systemMode(){
+  return window.WsAlerts?.isDark?.() ? "dark" : "light";
+}

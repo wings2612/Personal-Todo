@@ -45,6 +45,12 @@ async function request(route,body){
     delete background.background_image;
   }
   if(body.avatar!==undefined)put.avatar=body.avatar||"";
+  if(body.state.alerts){
+    body.state.alerts=body.state.alerts.filter(k=>{
+      const [d,a]=k.split("/");
+      return d>=current().day&&(body.state.plans[d]||template(d)).some(s=>s.a===+a&&s.title);
+    });
+  }
   const doc={revision:body.revision+1,state:body.state,background};
   put.workspace=JSON.stringify(doc);
   await storage({put,keep:body.prune_wallpapers?(body.state.gallery||[]).map(id=>"gallery-"+id):undefined});
@@ -57,7 +63,7 @@ async function applyWallpaper(){
   const main=$("main");
   main.style.setProperty("--blur",(state.blur||0)+"px");
   document.documentElement.style.setProperty("--blue",state.accent||"#2861b3");
-  document.documentElement.dataset.mode=(!state.mode||state.mode==="system")?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):state.mode;
+  document.documentElement.dataset.mode=(!state.mode||state.mode==="system")?(typeof systemMode==="function"?systemMode():(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")):state.mode;
   const gallery=state.gallery;
   const index=Math.floor(Date.now()/60000/(state.period||30));
   const name=state.theme!=="A"?"default":gallery?.length?"gallery-"+gallery[index%gallery.length]:bg.has_background?"wall":"default";
