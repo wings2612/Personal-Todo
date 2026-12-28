@@ -7,7 +7,15 @@ image='system-images;android-35;google_apis;x86_64'
 sudo apt-get update -qq
 sudo apt-get install -y -qq libpulse0 libxkbfile1 libxcb-cursor0 libxcb-xinerama0 libnss3
 sdkmanager 'emulator' 'platform-tools' "$image"
-echo no | avdmanager create avd -n ws_ci -k "$image" -d pixel_6
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+avdmanager create avd -f -n ws_ci -k "$image" -p "$ANDROID_AVD_HOME/ws_ci.avd" <<<no
+if [[ ! -f "$ANDROID_AVD_HOME/ws_ci.ini" ]]; then
+  test -f "$ANDROID_AVD_HOME/ws_ci.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/ws_ci.avd" > "$ANDROID_AVD_HOME/ws_ci.ini"
+fi
+emulator -list-avds | grep -Fx ws_ci
 if [[ ! -w /dev/kvm ]]; then
   sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi

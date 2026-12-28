@@ -2,6 +2,33 @@ import AppKit
 import WebKit
 import SQLite3
 
+private let home = URL(string:"wstodo://app/index.html")!
+
+// Only serve immutable bundle resources, never arbitrary user files or a server.
+final class BundlePages: NSObject, WKURLSchemeHandler {
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, url.host == "app",
+              let root = Bundle.main.resourceURL?.appendingPathComponent("web") else {
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
+        let file = root.appendingPathComponent(url.path).standardizedFileURL
+        guard file.path.hasPrefix(root.standardizedFileURL.path + "/"),
+              let bytes = try? Data(contentsOf: file) else {
+            if smokeTest { print("::error::Missing bundled file: \(url.path)") }
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        let mime = ["html":"text/html","js":"application/javascript","css":"text/css",
+                    "svg":"image/svg+xml","gif":"image/gif","png":"image/png"][file.pathExtension]
+        let response = URLResponse(url:url, mimeType:mime, expectedContentLength:bytes.count, textEncodingName:nil)
+        task.didReceive(response)
+        task.didReceive(bytes)
+        task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
 enum StorageError: Error { case invalid }
 private let smokeTest = CommandLine.arguments.contains("--ws-smoke-test")
 let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -69,7 +96,7 @@ final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
+        guard message.frameInfo.isMainFrame, message.webView?.url == home,
               let request = message.body as? String else { replyHandler(nil, "拒绝访问"); return }
         queue.async {
             do {
@@ -88,7 +115,11 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     private var window: NSWindow!
     private var view: WKWebView!
     private let store = LocalStore()
-    private var entry: URL!
+    private var phase = "creating web view"
+    private func trace(_ value: String) {
+        phase = value
+        if smokeTest { print("::notice::"+value) }
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let menu = NSMenu()
@@ -115,6 +146,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             return
         }
         let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(BundlePages(), forURLScheme:"wstodo")
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(store, contentWorld: .page, name: "store")
         view = WKWebView(frame: .zero, configuration: config)
@@ -128,24 +160,24 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
-        let web = Bundle.main.resourceURL!.appendingPathComponent("web")
-        entry = web.appendingPathComponent("index.html")
-        view.loadFileURL(entry, allowingReadAccessTo:web)
+        trace("starting bundle navigation")
+        view.load(URLRequest(url:home))
         if smokeTest {
-            DispatchQueue.main.asyncAfter(deadline:.now()+30) {
-                print("::error::Timed out loading the packaged timeline")
+            DispatchQueue.main.asyncAfter(deadline:.now()+60) {
+                print("::error::Startup timeout: \(self.phase)")
                 exit(3)
             }
         }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        trace("page loaded")
         guard smokeTest else { return }
         // Test the actual sandboxed web view and reply bridge without touching user records.
         let check = """
         for (let i = 0; i < 100 && !document.querySelector('.hero'); i++) {
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-        if (!document.querySelector('.hero')) return 'timeline unavailable';
+        if (!document.querySelector('.hero')) return 'timeline unavailable: '+document.querySelector('article')?.innerText.slice(0,120);
         await storage({put:{workspace:'smoke'}});
         return (await storage({get:'workspace'})) === 'smoke' ? 'ok' : 'storage unavailable';
         """
@@ -166,7 +198,21 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { true }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(action.request.url?.standardizedFileURL == entry.standardizedFileURL ? .allow : .cancel)
+        let local = action.request.url == home
+        trace(local ? "accepted local navigation" : "rejected navigation")
+        decisionHandler(local ? .allow : .cancel)
+    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { trace("page committed") }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if smokeTest { print("::error::Web content process terminated"); exit(5) }
+        webView.reload()
+    }
+    private func fail(_ error: Error) {
+        if smokeTest { print("::error::Navigation failed: \(error)"); exit(6) }
+        let alert = NSAlert(error:error)
+        alert.runModal()
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
