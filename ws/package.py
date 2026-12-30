@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 platform, destination = sys.argv[1:]
-assert platform in ('android', 'macos')
+assert platform in ('android', 'macos', 'windows')
 mobile = platform == 'android'
 here = Path(__file__).resolve().parent
 src = here.parent / 'frontend'
@@ -87,3 +87,7 @@ write('avatar.js',avatar)
 write('todo.js',js)
 write('todo.css',css)
 (out/'local.js').write_text(local)
+
+if platform == 'windows':
+    bridge = (here.parent / 'windows' / 'bridge.js').read_text(encoding='utf-8')
+    (out/'local.js').write_text(bridge + '\n' + local, encoding='utf-8')

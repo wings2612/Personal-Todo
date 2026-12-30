@@ -1,0 +1,32 @@
+name: Windows desktop verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/windows-desktop]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build self-contained x64 application
+        run: dotnet publish windows/WsTodo.csproj -c Release -o dist/windows
+      - name: Check renderer, task groups and SQLite
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath .\dist\windows\WsTodo.exe -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(60000)) {
+            $app.Kill()
+            throw 'Application timed out'
+          }
+          if ($app.ExitCode -ne 0) {
+            Write-Output "::error::Startup failed with exit code $($app.ExitCode)"
+            exit 1
+          }
