@@ -12,7 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false\n          ref: 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
+          persist-credentials: false
+          ref: 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
       - run: bash macos/package-local.sh
       - env:
           GH_TOKEN: ${{ github.token }}
