@@ -1,0 +1,29 @@
+name: Verify Android 1.4 offline signature
+on:
+  push:
+    branches: [release/verify-apk140]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh release view v1.4.0 --json isDraft -q .isDraft)" = true
+          test "$(gh release view v1.4.0 --json targetCommitish -q .targetCommitish)" = 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
+          gh release download v1.4.0 -p aligned.bin
+          gh release view v1.4.0 --json body -q .body > delta
+          python3 - <<'PY'
+          import zlib,base64,pathlib
+          x,y,length,raw=pathlib.Path('delta').read_text().split()
+          x,y,length=map(int,[x,y,length])
+          d=zlib.decompress(base64.b64decode(raw))
+          data=d[:y]+pathlib.Path('aligned.bin').read_bytes()[x:x+length]+d[y:]
+          pathlib.Path('Ws-To-Do-v1.4.0-Android.apk').write_bytes(data)
+          PY
+          echo '9b6334ea4650b78505938c5ea9a28d0d0d0ca3770f63bb1d46e43d424744a5ee  Ws-To-Do-v1.4.0-Android.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Ws-*.apk | grep -F 'certificate SHA-256 digest: f99ffd7ef8ee989f812d0cebf1e460b949a2110f950f6d871e4f8370ffac5a41'
+          gh release upload v1.4.0 Ws-*.apk
