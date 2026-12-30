@@ -51,6 +51,8 @@ async function request(route,body){
       return d>=current().day&&(body.state.plans[d]||fixedTemplate(body.state,d)).some(s=>s.a===+a&&s.title);
     });
   }
+  // Undo is safe only until the next edit. Keep it across a restart.
+  if(body.state.poolUndo?.revision !== body.revision+1) delete body.state.poolUndo;
   const doc={revision:body.revision+1,state:body.state,background};
   put.workspace=JSON.stringify(doc);
   await storage({put,keep:body.prune_wallpapers?(body.state.gallery||[]).map(id=>"gallery-"+id):undefined});

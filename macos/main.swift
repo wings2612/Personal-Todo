@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 import SQLite3
 
@@ -102,6 +103,29 @@ final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, message.webView?.url == home,
               let request = message.body as? String else { replyHandler(nil, "拒绝访问"); return }
+        if request.hasPrefix("{\"exportPool\":"),
+           let fields = try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String:String],
+           let text = fields["exportPool"] {
+            let bytes = Data(text.utf8)
+            guard bytes.count <= 4 * 1024 * 1024, let window = message.webView?.window else {
+                replyHandler(nil, "无法导出任务池")
+                return
+            }
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "Ws-To-Do-Tasks.json"
+            panel.beginSheetModal(for: window) { response in
+                guard response == .OK, let url = panel.url else {
+                    replyHandler("cancel", nil)
+                    return
+                }
+                do {
+                    try bytes.write(to: url, options: .atomic)
+                    replyHandler("ok", nil)
+                } catch { replyHandler(nil, "无法导出任务池") }
+            }
+            return
+        }
         queue.async {
             do {
                 let result = try self.execute(request)

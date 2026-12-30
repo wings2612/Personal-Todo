@@ -154,6 +154,7 @@ function applies(days, day) {
   const weekday = dateOf(day).getDay();
   return (
     days === "每天" ||
+    (days === "周一至周六" && weekday !== 0) ||
     (days === "工作日" && weekday >= 1 && weekday <= 5) ||
     (days === "周末" && (weekday === 0 || weekday === 6)) ||
     days === "周" + "日一二三四五六"[weekday]

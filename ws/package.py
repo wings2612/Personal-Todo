@@ -91,6 +91,9 @@ else:
         else:
             shutil.copyfile(origin,out/'assets'/name)
 
+# Use the same file format and merge logic on all packaged clients.
+js = js.replace('    avatarSettings() +', '    transferSettings() + avatarSettings() +')
+js += '\n' + (here/'transfer.js').read_text(encoding='utf-8')
 shutil.copyfile(src/'assets/mountains.svg',out/'assets/mountains.svg')
 (out/'schedule.js').write_text(schedule)
 write('index.html', html)

@@ -16,6 +16,30 @@ class MainActivity : Activity() {
     private lateinit var store: Store
     private var picker: ValueCallback<Array<Uri>>? = null
 
+    private var pendingPool: ByteArray? = null
+
+    private fun poolResult(status: String) {
+        if (!isDestroyed) web.evaluateJavascript("window.poolExportResult?.('$status')", null)
+    }
+
+    private fun savePool(text: String) {
+        if (pendingPool != null) return
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > 4 * 1024 * 1024) return poolResult("failed")
+        pendingPool = bytes
+        val create = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "Ws-To-Do-Tasks.json")
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+        try { startActivityForResult(create, 44) }
+        catch (_: android.content.ActivityNotFoundException) {
+            pendingPool = null
+            poolResult("failed")
+        }
+    }
+
     private var safeArea = "0,0,0,0"
     private fun sendInsets() {
         web.evaluateJavascript("window.wsInsets?.($safeArea)", null)
@@ -90,6 +114,11 @@ class MainActivity : Activity() {
         }
         web.addJavascriptInterface(store,"WsStorage")
         web.addJavascriptInterface(object {
+            @JavascriptInterface fun savePool(text: String) {
+                runOnUiThread { this@MainActivity.savePool(text) }
+            }
+        }, "WsFiles")
+        web.addJavascriptInterface(object {
             @JavascriptInterface fun setBarIcons(lightTop: Boolean, lightBottom: Boolean) {
                 runOnUiThread { barIcons(lightTop,lightBottom) }
             }
@@ -124,7 +153,7 @@ class MainActivity : Activity() {
                 picker=callback
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type="image/*"
+                    type=if ("application/json" in params.acceptTypes) "application/json" else "image/*"
                     putExtra(Intent.EXTRA_LOCAL_ONLY,true)
                     putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.mode==FileChooserParams.MODE_OPEN_MULTIPLE)
                 }
@@ -139,6 +168,21 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request,result,data)
+        if (request == 44) {
+            val bytes = pendingPool
+            pendingPool = null
+            val uri = data?.data
+            if (result != RESULT_OK) return poolResult("cancel")
+            if (bytes == null || uri == null || uri.scheme != "content" || uri.authority == packageName)
+                return poolResult("failed")
+            Thread {
+                val saved = runCatching {
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                }.isSuccess
+                runOnUiThread { poolResult(if (saved) "ok" else "failed") }
+            }.start()
+            return
+        }
         if (request!=42) return
         val uris = mutableListOf<Uri>()
         if(result==RESULT_OK) {

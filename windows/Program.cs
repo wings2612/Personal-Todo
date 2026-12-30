@@ -181,12 +181,47 @@ internal sealed class MainWindow : Form
             $"Content-Type: {type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
     }
 
-    private static void Reply(CoreWebView2 core, Store store, CoreWebView2WebMessageReceivedEventArgs e)
+    private void ExportPool(CoreWebView2 core, long id, string text)
+    {
+        using var picker = new SaveFileDialog {
+            FileName = "Ws-To-Do-Tasks.json", Filter = "JSON 文件|*.json",
+            DefaultExt = "json", OverwritePrompt = true, RestoreDirectory = true
+        };
+        string value = "cancel";
+        try
+        {
+            if (System.Text.Encoding.UTF8.GetByteCount(text) > 4 * 1024 * 1024)
+                throw new InvalidDataException();
+            if (picker.ShowDialog(this) == DialogResult.OK)
+            {
+                var path = picker.FileName;
+                var temp = path + "." + Guid.NewGuid() + ".tmp";
+                try
+                {
+                    File.WriteAllText(temp, text);
+                    File.Move(temp, path, true);
+                    value = "ok";
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
+        }
+        catch (Exception) { value = "failed"; }
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, value }));
+    }
+
+    private void Reply(CoreWebView2 core, Store store, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (e.Source != Home) return;
         using var doc = JsonDocument.Parse(e.WebMessageAsJson);
         var request = doc.RootElement;
         if (!request.TryGetProperty("id", out var token) || !token.TryGetInt64(out var id)) return;
+        if (request.TryGetProperty("exportPool", out var export))
+        {
+            // A modal file dialog cannot run inside a WebView2 event callback.
+            var text = export.GetString() ?? "";
+            BeginInvoke(() => ExportPool(core, id, text));
+            return;
+        }
         string response;
         try
         {
