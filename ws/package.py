@@ -49,9 +49,11 @@ avatar = section(read('avatar.js'), 'function avatarURL()', 'function showAvatar
 css = read('todo.css') + '\n' + (here / 'appearance.css').read_text()
 schedule = read('schedule.js')
 local = (here/'local.js').read_text()
+if mobile or platform == 'windows':
+    from android_blank import blank_workspace
+    schedule, js, local = blank_workspace(schedule, js, local, mobile=mobile)
+    setup = (here/'configure_day.js').read_text(encoding='utf-8')
 if mobile:
-    from android_blank import blank_android
-    schedule, js, local = blank_android(schedule, js, local)
     html = re.sub('<link rel="icon"[^>]+>', '', html)
     html = html.replace('<body>', '<body class="phone">')
     html = section(html,'<div class="brand">','<button class="nav"', '')
@@ -67,12 +69,21 @@ if mobile:
     js = js.replace('导入轮换文件夹','选择轮换图片').replace('webkitdirectory multiple','accept="image/*" multiple')
     js = js.replace('  if (el.id === "auto") save((n) => (n.auto = el.checked));','')
     js = js.replace('  if (el.id === "upload-avatar" && el.files.length) {\n    editAvatar(el.files[0]);','  if (el.id === "upload-avatar" && el.files.length) {\n    staticAvatar(el.files[0]);')
-    avatar = section(avatar, 'function showAvatar()', 'async function editAvatar(', (here / 'mobile.js').read_text())
+    avatar = section(avatar, 'function showAvatar()', 'async function editAvatar(', (here / 'mobile.js').read_text() + '\n' + setup)
     avatar = avatar.replace(', "image/gif"', '').replace('、GIF','')
     css += '\n' + (here / 'phone.css').read_text()
 else:
     from mac_tasks import mac_tasks
     html, js, css = mac_tasks(html, js, css)
+    if platform == 'windows':
+        avatar += '\n' + setup
+        css += """
+.column,.axis{height:var(--day-height)}
+.hero .arrange{display:block;font-size:15px;margin-top:14px}
+#preview{color:var(--blue)}
+"""
+        js = js.replace("edit(d, +t, id);", """edit(d, +t, id,
+      +t + Math.floor((e.clientY-blank.getBoundingClientRect().top)/1.8));""")
     for name in ('mascot.gif','mascot.png','mascots'):
         origin = src/'assets'/name
         if origin.is_dir():
@@ -86,8 +97,7 @@ write('index.html', html)
 write('avatar.js',avatar)
 write('todo.js',js)
 write('todo.css',css)
-(out/'local.js').write_text(local)
-
 if platform == 'windows':
     bridge = (here.parent / 'windows' / 'bridge.js').read_text(encoding='utf-8')
-    (out/'local.js').write_text(bridge + '\n' + local, encoding='utf-8')
+    local = bridge + '\n' + local
+(out/'local.js').write_text(local, encoding='utf-8')

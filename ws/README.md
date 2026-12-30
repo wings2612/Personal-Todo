@@ -2,7 +2,7 @@
 
 [下载与安装](../README.md) · [macOS 版本](VERSION) · [Android 版本](../android/VERSION)
 
-两个客户端共用 `frontend/` 的界面和日程逻辑。`ws/package.py` 打包本地资源，`ws/local.js` 通过 Swift 或 Kotlin 接口读写设备上的 SQLite 数据库。
+三个客户端共用 `frontend/` 的界面和日程逻辑。`ws/package.py` 打包本地资源，`ws/local.js` 通过 Swift、C# 或 Kotlin 接口读写设备上的 SQLite 数据库。
 
 ## 本地构建
 
@@ -11,6 +11,7 @@
 | 平台 | 开发环境 | 命令 |
 | --- | --- | --- |
 | macOS | Apple Silicon、macOS 13+、Xcode 命令行工具 | `bash macos/test-local.sh --open` |
+| Windows | .NET 10 SDK、Python 3.9+、WebView2 | `dotnet publish windows/WsTodo.csproj -c Release -o dist/windows` |
 | Android | JDK 17、Android SDK 35、Build Tools 35.0.0，设置 `ANDROID_HOME` | `(cd android && ./gradlew :app:assembleTrial)` |
 
 Mac 脚本先用内存数据库检查首页和读写，成功后打开应用。V1.2 的 Mac 安装包未启用 App Sandbox，数据库位于 `~/Library/Application Support/WsTodo/ws.sqlite`。
@@ -33,4 +34,9 @@ Android 正式包沿用 `io.github.wings2612.wstodo` 和原签名密钥。密钥
 
 在 Apple Silicon Mac 上运行 `bash macos/package-local.sh`，完成签名、隔离 SQLite 启动检查、ZIP 和 SHA-256 校验。沿用 V1.2 数据目录。只发布 ZIP 和校验文件。Mac 独立版本使用 `mac-v1.3.0` 形式的标签，避免触发双平台工作流。
 
-Mac 任务扩展位于 `ws/mac_tasks.js`，由 `ws/mac_tasks.py` 注入 Mac 的打包资源。旧任务缺少 `kind` 时按普通任务展示，旧完成记录没有时间戳时不猜测完成日期。
+桌面任务扩展位于 `ws/mac_tasks.js`，由 `ws/mac_tasks.py` 注入 Mac 的打包资源。旧任务缺少 `kind` 时按普通任务展示，旧完成记录没有时间戳时不猜测完成日期。
+
+
+### Windows 本机检查
+
+在 Windows PowerShell 中运行 `Start-Process .\dist\windows\WsTodo.exe -ArgumentList '--smoke-test' -Wait -PassThru`。退出码 0 表示 WebView2 启动、空白模板、默认头像、首次作息设置、任务池和 SQLite 读写正常。测试使用临时浏览器目录和内存数据库。打包时仅分发 WsTodo.exe，使用 `windows-v1.3.0` 形式的独立标签。

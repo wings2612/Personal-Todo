@@ -1,4 +1,4 @@
-"""Build an Android UI without the personal desktop schedule or default habits."""
+"""Build a blank Android or Windows UI without the personal desktop schedule or default habits."""
 import re
 
 
@@ -8,7 +8,7 @@ def section(text, start, end, replacement):
     return text[:a] + replacement + '\n' + text[b:]
 
 
-def blank_android(schedule, js, local):
+def blank_workspace(schedule, js, local, *, mobile):
     # Do not package private templates, even as unreachable JS.
     schedule = section(schedule, 'const START', 'const pad', 'let START = 0, END = 1440;')
     schedule = schedule.replace('return m < 30 ?', 'return m < END - 1440 ?')
@@ -83,9 +83,6 @@ function minutes(v, end=false) {
     local = local.replace('(?:[，,]?(晚训保留|保留晚训|晚上正常训练))?', '').replace('，晚训保留','')
     local = local.replace('m2,title,training]', 'm2,title]').replace(',training:!!training','')
     local = local.replace('start<540||end>1470', 'start<START||end>END')
-    local = local.replace('  const gallery=state.gallery;', """  const light=document.documentElement.dataset.mode!=="dark";
-  window.WsAlerts?.setBarIcons?.(light && state.theme!=="A",light && state.theme!=="A");
-  const gallery=state.gallery;""")
     # A fresh calendar has one uninterrupted blank interval. Offer an hour at
     # the tapped time, without committing a default activity or a full day.
     js = js.replace('function edit(d, a, id)', 'function edit(d, a, id, tapped)')
@@ -109,6 +106,22 @@ function minutes(v, end=false) {
   document.body.style.setProperty("--day-height", (END-START)*1.8+"px");""")
     js = js.replace('return periods\n    .map', 'return periods.filter(p=>p.start>=START && p.start<END)\n    .map')
     js = js.replace('length: 24', 'length: Math.ceil((END-START)/60)').replace('d === day && m >= START','d === day && m >= START && m < END')
+    js = js.replace("结束选 00:00 表示午夜。", '规划范围：" + range({a:START,b:END}) + "')
+    local = local.replace('const start=minute(h1,m1),end=minute(h2,m2);', """
+  let start=minute(h1,m1),end=minute(h2,m2);
+  if(start>=1440 || end>1440) throw Error("请检查小时");
+  if(start<START) start+=1440;
+  if(end<=START) end+=1440;""")
+    js = js.replace('day = shift(key(new Date()), tomorrow ? 1 : 0)', 'day = shift(now.day, tomorrow ? 1 : 0)')
+    if mobile:
+        js, local = phone_tasks(js, local)
+    return schedule, js, local
+
+
+def phone_tasks(js, local):
+    local = local.replace('  const gallery=state.gallery;', """  const light=document.documentElement.dataset.mode!=="dark";
+  window.WsAlerts?.setBarIcons?.(light && state.theme!=="A",light && state.theme!=="A");
+  const gallery=state.gallery;""")
     js = js.replace('i === page', '+el.dataset.page === page').replace('"统计", "设置"]','"统计", "设置", "任务池"]')
     js = js.replace('tasks, stats, settings]', 'tasks, stats, settings, pool]')
     js = js.replace('!t.done && !t.week', '!t.pool && !t.done && !t.week').replace('state.tasks.map(taskRow)', 'state.tasks.filter(t=>!t.pool).map(taskRow)')
@@ -122,11 +135,4 @@ function taskEdit(t) {""")
     js = js.replace('      "</textarea>" +', """      "</textarea>" +
       (t.week ? "" : '<label>放入任务池<input type="checkbox" name="pool" ' + (t.pool ? "checked" : "") + '></label>') +""",1)
     js = js.replace('if (!f.title.trim()) throw Error("请输入名称");','f.pool = !!f.pool; if (!f.title.trim()) throw Error("请输入名称");')
-    js = js.replace("结束选 00:00 表示午夜。", '规划范围：" + range({a:START,b:END}) + "')
-    local = local.replace('const start=minute(h1,m1),end=minute(h2,m2);', """
-  let start=minute(h1,m1),end=minute(h2,m2);
-  if(start>=1440 || end>1440) throw Error("请检查小时");
-  if(start<START) start+=1440;
-  if(end<=START) end+=1440;""")
-    js = js.replace('day = shift(key(new Date()), tomorrow ? 1 : 0)', 'day = shift(now.day, tomorrow ? 1 : 0)')
-    return schedule, js, local
+    return js, local

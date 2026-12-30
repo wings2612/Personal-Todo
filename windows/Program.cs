@@ -125,12 +125,20 @@ internal sealed class MainWindow : Form
                 {
                     Environment.ExitCode = 6;
                     await core.ExecuteScriptAsync("""
-                        document.querySelector('[data-page="2"]').click();
-                        if (document.querySelectorAll('.pool-group').length === 3) {
-                          storage({put:{avatar:'roundtrip'}})
-                            .then(() => storage({get:'avatar'}))
-                            .then(value => window.wsTestPassed = value === 'roundtrip');
-                        }
+                        (async () => {
+                          if (!document.querySelector('#preview') || state.tasks.length ||
+                              state.habits.length || fixedTasks.size || Object.keys(state.plans).length) return;
+                          await document.querySelector('#avatar img').decode();
+                          document.querySelector('dialog .primary').click();
+                          for (let i=0; i<80 && (busy || dialog.open); i++)
+                            await new Promise(resolve=>setTimeout(resolve,30));
+                          const saved = JSON.parse(await storage({get:'workspace'}));
+                          if (saved.state.dayStart !== 480 || saved.state.dayEnd !== 1470) return;
+                          document.querySelector('[data-page="2"]').click();
+                          if (document.querySelectorAll('.pool-group').length !== 3) return;
+                          await storage({put:{avatar:'roundtrip'}});
+                          window.wsTestPassed = (await storage({get:'avatar'})) === 'roundtrip';
+                        })();
                         """);
                     break;
                 }

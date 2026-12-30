@@ -1,4 +1,4 @@
-"""Extend only the packaged Mac app. Fail fast on shared UI changes."""
+"""Extend the shared desktop UI. Fail fast on shared UI changes."""
 from pathlib import Path
 
 def mac_tasks(html, js, css):
@@ -20,7 +20,8 @@ def mac_tasks(html, js, css):
     change('tasks, stats, settings]', 'tasks, stats, settings, completed]')
     change('avatar) {', 'avatar, feedback = null) {')
     change('    state = next;', '    state = next;\n    if (feedback) await feedback();')
-    change('const next = future[0];', 'const next = future[0];\n  const due = nextDue(state.tasks, day);')
+    next_line = 'const next = future[0];' if 'const next = future[0];' in js else 'const next = future.find(s => s.title);'
+    change(next_line, next_line + '\n  const due = nextDue(state.tasks, day);')
     change('    (past.length', '    (due ? taskRow(due) : "") +\n    (past.length')
     change('!t.done && !t.week)', '!t.done && !t.week && t.kind !== "idea" && t !== due)')
     change('const goals = state.tasks.filter(\n    (t) => t.week === dates[0] && !t.done && !scheduled(t.id),\n  );',
