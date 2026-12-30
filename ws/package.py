@@ -91,6 +91,8 @@ else:
 
 from transfer import with_transfer
 schedule, js, css, local = with_transfer(schedule, js, css, local, platform)
+if platform in ("android", "windows"):
+    css += "\n.fixed-entry > span > strong { font-size: 1.17em; font-weight: bold; color: var(--ink); }\n"
 shutil.copyfile(src/'assets/mountains.svg',out/'assets/mountains.svg')
 (out/'schedule.js').write_text(schedule)
 write('index.html', html)
