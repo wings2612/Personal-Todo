@@ -17,7 +17,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build self-contained x64 application
-        run: dotnet publish windows/WsTodo.csproj -c Release -o dist/windows
+        shell: pwsh
+        run: |
+          dotnet publish windows/WsTodo.csproj -c Release -o dist/windows 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE) {
+            Get-Content build.log -Tail 12 | ForEach-Object { Write-Output "::error::$_" }
+            exit 1
+          }
       - name: Check renderer, task groups and SQLite
         shell: pwsh
         run: |

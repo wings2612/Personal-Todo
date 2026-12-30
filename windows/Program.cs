@@ -151,6 +151,8 @@ internal sealed class MainWindow : Form
 
     private void Serve(CoreWebView2Environment env, CoreWebView2WebResourceRequestedEventArgs e)
     {
+        if (e.Request.Uri.StartsWith("blob:" + Origin, StringComparison.Ordinal) ||
+            e.Request.Uri.StartsWith("data:image/", StringComparison.Ordinal)) return;
         // The virtual origin has no server. Never fetch missing assets from the network.
         if (e.Request.Method != "GET" || !assets.TryGetValue(e.Request.Uri, out var name))
         {

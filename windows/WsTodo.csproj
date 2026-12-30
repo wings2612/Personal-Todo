@@ -30,7 +30,7 @@
   </Target>
   <Target Name="DesktopAssets" BeforeTargets="PrepareForBuild">
     <RemoveDir Directories="$(IntermediateOutputPath)web" />
-    <Exec Command="&quot;$(Python)&quot; -B ../ws/package.py windows &quot;$(IntermediateOutputPath)web&quot;" />
+    <Exec Command="&quot;$(Python)&quot; -X utf8 -B ../ws/package.py windows &quot;$(IntermediateOutputPath)web&quot;" />
     <ItemGroup>
       <WebFile Include="$(IntermediateOutputPath)web/**/*" />
       <EmbeddedResource Include="@(WebFile)">
