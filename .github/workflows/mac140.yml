@@ -1,0 +1,22 @@
+name: Ws 1.4 Mac package
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/build140]
+permissions:
+  contents: write
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false\n          ref: 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
+      - run: bash macos/package-local.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view v1.4.0 --json isDraft -q .isDraft)" = true
+          test "$(gh release view v1.4.0 --json targetCommitish -q .targetCommitish)" = "$(git rev-parse HEAD)"
+          gh release upload v1.4.0 dist/mac-release.*/*.zip

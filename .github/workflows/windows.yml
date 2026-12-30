@@ -1,10 +1,10 @@
-name: Windows desktop verification
+name: Ws 1.4 Windows and Android
 on:
   workflow_dispatch:
   push:
-    branches: [feature/windows-desktop]
+    branches: [release/build140]
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          persist-credentials: false\n          ref: 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -36,3 +36,36 @@ jobs:
             Write-Output "::error::Startup failed with exit code $($app.ExitCode)"
             exit 1
           }
+
+      - name: Attach Windows archive to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $draft = gh release view v1.4.0 --json isDraft,targetCommitish | ConvertFrom-Json
+          if (!$draft.isDraft -or $draft.targetCommitish -ne (git rev-parse HEAD)) { throw "Unexpected release" }
+          Compress-Archive -LiteralPath dist/windows/WsTodo.exe -DestinationPath Ws-To-Do-v1.4.0-Windows-x64.zip
+          gh release upload v1.4.0 Ws-To-Do-v1.4.0-Windows-x64.zip
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false\n          ref: 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          node --test tests/*.js ws/*.test.js
+          python3 -B -m unittest discover -s tests
+          cd android
+          ./gradlew :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 app/build/outputs/apk/release/*unsigned.apk ../aligned.bin
+          python3 ../ws/check_apk.py ../aligned.bin
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view v1.4.0 --json isDraft -q .isDraft)" = true
+          test "$(gh release view v1.4.0 --json targetCommitish -q .targetCommitish)" = "$(git rev-parse HEAD)"
+          gh release upload v1.4.0 aligned.bin
