@@ -2,7 +2,7 @@ name: Ws 1.4 Mac package
 on:
   workflow_dispatch:
   push:
-    branches: [release/build140]
+    branches: [disabled/mac140]
 permissions:
   contents: write
 jobs:
