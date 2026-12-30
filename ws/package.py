@@ -52,7 +52,6 @@ local = (here/'local.js').read_text()
 if mobile or platform == 'windows':
     from android_blank import blank_workspace
     schedule, js, local = blank_workspace(schedule, js, local, mobile=mobile)
-    setup = (here/'configure_day.js').read_text(encoding='utf-8')
 if mobile:
     html = re.sub('<link rel="icon"[^>]+>', '', html)
     html = html.replace('<body>', '<body class="phone">')
@@ -69,14 +68,13 @@ if mobile:
     js = js.replace('导入轮换文件夹','选择轮换图片').replace('webkitdirectory multiple','accept="image/*" multiple')
     js = js.replace('  if (el.id === "auto") save((n) => (n.auto = el.checked));','')
     js = js.replace('  if (el.id === "upload-avatar" && el.files.length) {\n    editAvatar(el.files[0]);','  if (el.id === "upload-avatar" && el.files.length) {\n    staticAvatar(el.files[0]);')
-    avatar = section(avatar, 'function showAvatar()', 'async function editAvatar(', (here / 'mobile.js').read_text() + '\n' + setup)
+    avatar = section(avatar, 'function showAvatar()', 'async function editAvatar(', (here / 'mobile.js').read_text())
     avatar = avatar.replace(', "image/gif"', '').replace('、GIF','')
     css += '\n' + (here / 'phone.css').read_text()
 else:
     from mac_tasks import mac_tasks
     html, js, css = mac_tasks(html, js, css)
     if platform == 'windows':
-        avatar += '\n' + setup
         css += """
 .column,.axis{height:var(--day-height)}
 .hero .arrange{display:block;font-size:15px;margin-top:14px}
@@ -91,9 +89,8 @@ else:
         else:
             shutil.copyfile(origin,out/'assets'/name)
 
-# Use the same file format and merge logic on all packaged clients.
-js = js.replace('    avatarSettings() +', '    transferSettings() + avatarSettings() +')
-js += '\n' + (here/'transfer.js').read_text(encoding='utf-8')
+from transfer import with_transfer
+schedule, js, css, local = with_transfer(schedule, js, css, local, platform)
 shutil.copyfile(src/'assets/mountains.svg',out/'assets/mountains.svg')
 (out/'schedule.js').write_text(schedule)
 write('index.html', html)

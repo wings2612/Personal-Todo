@@ -45,7 +45,7 @@ async function request(route,body){
     delete background.background_image;
   }
   if(body.avatar!==undefined)put.avatar=body.avatar||"";
-  if(body.state.alerts){
+  if(body.state.alerts && body.state.scheduleBackup?.revision !== body.revision+1){
     body.state.alerts=body.state.alerts.filter(k=>{
       const [d,a]=k.split("/");
       return d>=current().day&&(body.state.plans[d]||fixedTemplate(body.state,d)).some(s=>s.a===+a&&s.title);

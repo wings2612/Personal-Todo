@@ -26,7 +26,7 @@ function poolExport(data, day, mobile) {
 }
 
 function parsePool(text) {
-  if (new Blob([text]).size > poolFileLimit) throw Error("任务池文件不能超过 4 MB");
+  if (new Blob([text]).size > poolFileLimit) throw Error("迁移文件不能超过 4 MB");
   let file;
   try { file=JSON.parse(text); }
   catch { throw Error("文件无法读取，请选择导出的 JSON 文件"); }
@@ -117,12 +117,13 @@ function undoPoolMerge(next, rev) {
 }
 
 function transferSettings() {
-  return `<h3>任务池迁移</h3>
+  return `<h3>日程与任务迁移</h3>
     <button data-export-pool>导出配置</button>
     <button data-import-pool>导入配置</button>
     <input type="file" hidden id="pool-file" accept="application/json,.json">
     ${state.poolUndo?.revision===revision ? '<button data-undo-pool>撤销导入</button>' : ""}
-    <p>仅迁移临时想法、未完成任务和固定任务。文件含明文备注，请保存在本机。</p>`;
+    ${state.scheduleBackup ? '<button data-restore-schedule>恢复导入前数据</button>' : ""}
+    <p>包含日历、任务、完成记录和习惯打卡。文件为明文，请保存在本机。</p>`;
 }
 
 function previewPool(text) {
@@ -146,20 +147,20 @@ function previewPool(text) {
 }
 
 function poolExportResult(status) {
-  if (status!=="cancel") notify(status==="ok" ? "任务池已导出" : "导出失败，请检查保存位置");
+  if (status!=="cancel") notify(status==="ok" ? "日程与任务已导出" : "导出失败，请检查保存位置");
 }
 
 document.addEventListener("click", async e=>{
   const btn=e.target.closest("button");
   if (!btn || busy || !state) return;
+  if (btn.hasAttribute("data-restore-schedule")) previewSchedule(state.scheduleBackup.data,true);
   if (btn.hasAttribute("data-import-pool")) $("#pool-file").click();
   if (btn.hasAttribute("data-undo-pool")) {
     if (await save(next=>undoPoolMerge(next,revision))) notify("已撤销导入");
   }
   if (btn.hasAttribute("data-export-pool")) {
     try {
-      const text=poolExport(state,current().day,document.body.classList.contains("phone"));
-      parsePool(text);
+      const text=exportSchedule(state,document.body.classList.contains("phone"));
       if (window.WsFiles) window.WsFiles.savePool(text);
       else poolExportResult(await storage({exportPool:text}));
     } catch (err) { notify(err.message); }
@@ -172,8 +173,13 @@ document.addEventListener("change",async e=>{
   e.target.value="";
   if (!file || busy) return;
   try {
-    if (file.size>poolFileLimit) throw Error("任务池文件不能超过 4 MB");
+    if (file.size>poolFileLimit) throw Error("迁移文件不能超过 4 MB");
     const text=await file.text();
-    if (!busy && !dialog.open) previewPool(text);
+    if (busy || dialog.open) return;
+    let fileData;
+    try { fileData=JSON.parse(text); }
+    catch { throw Error("请选择 Ws To-Do 导出的 JSON 文件"); }
+    if (fileData?.format==="ws-todo-pool") previewPool(text);
+    else previewSchedule(readSchedule(fileData),false);
   } catch (err) { notify(err.message); }
 });

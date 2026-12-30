@@ -31,7 +31,8 @@ final class BundlePages: NSObject, WKURLSchemeHandler {
 }
 
 enum StorageError: Error { case invalid }
-private let smokeTest = CommandLine.arguments.contains("--ws-smoke-test")
+private let exportTest = CommandLine.arguments.contains("--ws-test-local-export")
+private let smokeTest = exportTest || CommandLine.arguments.contains("--ws-smoke-test")
 let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
 final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
@@ -69,7 +70,25 @@ final class LocalStore: NSObject, WKScriptMessageHandlerWithReply {
         guard sqlite3_open(path, &db) == SQLITE_OK else {
             throw StorageError.invalid
         }
-        _ = try run("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
+        // Only the explicit local test opens the user's database, read-only.
+        if exportTest {
+            let file = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                appropriateFor: nil, create: false).appendingPathComponent("WsTodo/ws.sqlite")
+            var original: OpaquePointer?
+            defer { sqlite3_close(original) }
+            guard sqlite3_open_v2(file.path, &original, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+                throw StorageError.invalid
+            }
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_prepare_v2(original, "SELECT v FROM kv WHERE k='workspace'", -1, &statement, nil) == SQLITE_OK,
+                  sqlite3_step(statement) == SQLITE_ROW,
+                  let row = sqlite3_column_text(statement, 0) else { throw StorageError.invalid }
+            _ = try run("CREATE TABLE kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
+            _ = try run("INSERT INTO kv VALUES('workspace',?)", [String(cString:row)])
+        } else {
+            _ = try run("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL)")
+        }
     }
 
     private func execute(_ json: String) throws -> String {
@@ -205,7 +224,13 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         for (let i = 0; i < 100 && !document.querySelector('.hero'); i++) {
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-        if (!document.querySelector('.hero')) return 'timeline unavailable: '+document.querySelector('article')?.innerText.slice(0,120);
+        if (!document.querySelector('.hero')) return 'timeline unavailable';
+        const text = exportSchedule(state, false);
+        const decoded = readSchedule(JSON.parse(text));
+        if (decoded.tasks.length !== state.tasks.length ||
+            Object.keys(decoded.plans).length !== Object.keys(state.plans).length ||
+            ['avatarCrop','gallery','theme','blur','background','accent'].some(k => k in decoded))
+          return 'invalid schedule export';
         await storage({put:{workspace:'smoke'}});
         return (await storage({get:'workspace'})) === 'smoke' ? 'ok' : 'storage unavailable';
         """
@@ -215,7 +240,7 @@ final class WsApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
                 print("Local timeline and SQLite round trip passed")
                 exit(0)
             default:
-                print("::error::WKWebView smoke test failed: \(result)")
+                print("::error::WKWebView smoke test failed")
                 exit(4)
             }
         }

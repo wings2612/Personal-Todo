@@ -126,9 +126,11 @@ internal sealed class MainWindow : Form
                     Environment.ExitCode = 6;
                     await core.ExecuteScriptAsync("""
                         (async () => {
-                          if (!document.querySelector('#preview') || state.tasks.length ||
+                          if (dialog.open || state.tasks.length ||
                               state.habits.length || fixedTasks.size || Object.keys(state.plans).length) return;
                           await document.querySelector('#avatar img').decode();
+                          document.querySelector('[data-page="1"]').click();
+                          if (!dialog.open || page!==4 || !document.querySelector('#preview')) return;
                           document.querySelector('dialog .primary').click();
                           for (let i=0; i<80 && (busy || dialog.open); i++)
                             await new Promise(resolve=>setTimeout(resolve,30));

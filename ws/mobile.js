@@ -43,7 +43,6 @@ function avatarClick(btn){
   if(btn.hasAttribute("data-gradient")) save(n=>{delete n.avatarCrop; n.customAvatar=false},undefined,false,null);
 }
 window.wsBack=()=>{
-  if(dialog.open && $("#preview"))return true;
   if(document.body.classList.contains("toggle") && matchMedia("(max-width:760px)").matches){document.body.classList.remove("toggle");return true}
   if(dialog.open){dialog.close();return true}
   if(fixedOpen){fixedOpen=false;render();return true}

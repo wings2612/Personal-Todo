@@ -16,7 +16,8 @@ test("Windows packages the blank calendar with desktop groups and avatar catalog
   for (const source of js) new vm.Script(source);
   assert.doesNotMatch(js.join("") + read("index.html"), /const routine =|领工资|特殊日安排|英语单词|跟课|晚训|论文|摄影|睡前放松/);
   assert.match(read("todo.js"), /habits: \[\]/);
-  assert.match(read("todo.js"), /if \(firstRun\) configureDay/);
+  assert.doesNotMatch(read("todo.js"), /if \(firstRun\) configureDay/);
+  assert.match(read("todo.js"), /return requireHours/);
   assert.match(read("todo.js"), /function completed\(/);
   assert.match(read("index.html"), /任务池/);
   for (const asset of ["mascot.gif","mascot.png","mascots"]) assert.ok(fs.existsSync(path.join(dir,"assets",asset)));

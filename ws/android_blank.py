@@ -14,11 +14,6 @@ def blank_workspace(schedule, js, local, *, mobile):
     schedule = schedule.replace('return m < 30 ?', 'return m < END - 1440 ?')
     schedule = section(schedule, 'const routine =', 'function replace(', '''
 function template() { return [{a:START,b:END,title:""}]; }
-function planningHours(wake, sleep) {
-  const parse = v => Number(v.slice(0,2))*60 + Number(v.slice(3));
-  const dayStart = parse(wake), end = parse(sleep);
-  return {dayStart, dayEnd:end + (end <= dayStart ? 1440 : 0)};
-}
 function androidWorkspace(data) {
   if (data.dayEnd != null) {
     START = data.dayStart;
@@ -50,8 +45,7 @@ const fixedTasks = new Map();
 function isFixed(slot) { return !!slot.fixedId && !slot.custom && !slot.task; }
 ''')
     schedule = schedule.replace('请在 09:00 至次日 00:30 内选择有效时间', '请选择有效时间，结束时间应晚于开始时间')
-    js = js.replace('    revision = data.revision;', '''    const firstRun = data.revision === 0 && !data.state.plans;
-    androidWorkspace(data.state);
+    js = js.replace('    revision = data.revision;', '''    androidWorkspace(data.state);
     focusDay = current().day;
 
     revision = data.revision;''')
@@ -101,7 +95,6 @@ function minutes(v, end=false) {
     (past.length""")
     if "habits: []" not in js or "androidWorkspace(data.state)" not in js:
         raise ValueError("Android must start with an empty workspace")
-    js = js.replace('    function tick()', '    if (firstRun) configureDay();\n    function tick()')
     js = js.replace('function render(keep = false) {', """function render(keep = false) {
   document.body.style.setProperty("--day-height", (END-START)*1.8+"px");""")
     js = js.replace('return periods\n    .map', 'return periods.filter(p=>p.start>=START && p.start<END)\n    .map')
@@ -119,6 +112,9 @@ function minutes(v, end=false) {
 
 
 def phone_tasks(js, local):
+    js = js.replace('t.done = !t.done;', '''t.done = !t.done;
+      if (t.done) t.completedAt = Date.now();
+      else delete t.completedAt;''')
     local = local.replace('  const gallery=state.gallery;', """  const light=document.documentElement.dataset.mode!=="dark";
   window.WsAlerts?.setBarIcons?.(light && state.theme!=="A",light && state.theme!=="A");
   const gallery=state.gallery;""")

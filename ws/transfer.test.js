@@ -87,3 +87,51 @@ test("reject unsupported formats, malformed rules, and unsafe task identifiers",
   f.tasks[0].id='" onclick="x';
   assert.throws(()=>c.parsePool(JSON.stringify(f)));
 });
+
+test("full migration preserves calendars and completed tasks, never preferences or prior backups", t=>{
+  const mac=client(t,"macos"), phone=client(t,"android"), windows=client(t,"windows");
+  const original={...empty(),tasks:[{id:"task",title:"任务",done:true,completedAt:12345,starred:true},
+    {id:"idea",title:"想法",kind:"idea",note:"note"}],habits:["walk"],logs:{[day]:[0]},
+    gallery:["secret"],avatarCrop:{private:"secret"},theme:"A",blur:17,accent:"#123456",
+    scheduleBackup:{data:"secret"},alerts:[day+"/675"]};
+  original.plans[day]=mac.replace(mac.fixedTemplate(original,day),675,720,"任务","task");
+  let text=mac.exportSchedule(original,false);
+  assert.doesNotMatch(text,/secret|avatarCrop|gallery|theme|blur|accent|scheduleBackup/);
+  for(const [c,mobile] of [[phone,true],[windows,false],[mac,false]]) {
+    const next={...empty(),theme:"B",blur:4,avatarCrop:{mine:true},tasks:[{id:"local",title:"Local"}]};
+    c.replaceSchedule(next,c.readSchedule(JSON.parse(text)),mobile,8);
+    c.applyPlanning(next);
+    assert.equal(next.blur,4);
+    assert.equal(next.theme,"B");
+    assert.equal(next.avatarCrop.mine,true);
+    assert.equal(next.plans[day].find(s=>s.a===675).task,"task");
+    assert.equal(next.tasks[0].completedAt,12345);
+    assert.equal(next.tasks[0].done,true);
+    assert.equal(next.tasks[1].kind,"idea");
+    assert.equal(next.logs[day][0],0);
+    assert.equal(next.alerts[0],day+"/675");
+    assert.equal(c.fixedTemplate(next,day)[0].a,540);
+    text=c.exportSchedule(next,mobile);
+    assert.doesNotMatch(text,/Local|avatarCrop|scheduleBackup/);
+    c.replaceSchedule(next,next.scheduleBackup.data,mobile,9);
+    c.applyPlanning(next);
+    assert.equal(next.tasks[0].id,"local");
+    assert.equal(next.blur,4);
+    assert.equal(c.fixedTemplate(next,day)[0].a,c===mac?540:480);
+  }
+});
+
+test("optional hours and imported timelines protect existing records", t=>{
+  const c=client(t,"windows"), s=empty();
+  assert.equal(c.hasHours(s),false);
+  c.resizePlanning(s,c.planningHours("08:00","00:30"));
+  assert.equal(c.hasHours(s),true);
+  s.plans[day]=c.replace(c.fixedTemplate(s,day),480,510,"breakfast");
+  assert.throws(()=>c.resizePlanning(s,c.planningHours("09:00","00:30")));
+  const file=JSON.parse(c.exportSchedule(s,false));
+  file.data.plans[day][0].b=600;
+  assert.throws(()=>c.readSchedule(file));
+  file.data.plans={};
+  file.data.tasks=[{id:'" onclick="bad',kind:"task",title:"t"}];
+  assert.throws(()=>c.readSchedule(file));
+});
