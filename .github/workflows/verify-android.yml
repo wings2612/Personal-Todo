@@ -8,12 +8,16 @@ jobs:
   attach:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: b5ab1e6d5bffd75770b15677b3049713dcefb01e
+          persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           test "$(gh release view v1.4.0 --json isDraft -q .isDraft)" = true
-          test "$(gh release view v1.4.0 --json targetCommitish -q .targetCommitish)" = 4ffcb3a7e793d8cdfe7f5f05e0c8e1e3ee4519f4
+          test "$(gh release view v1.4.0 --json targetCommitish -q .targetCommitish)" = b5ab1e6d5bffd75770b15677b3049713dcefb01e
           gh release download v1.4.0 -p aligned.bin
           gh release view v1.4.0 --json body -q .body > delta
           python3 - <<'PY'
@@ -24,6 +28,24 @@ jobs:
           data=d[:y]+pathlib.Path('aligned.bin').read_bytes()[x:x+length]+d[y:]
           pathlib.Path('Ws-To-Do-v1.4.0-Android.apk').write_bytes(data)
           PY
-          echo '9b6334ea4650b78505938c5ea9a28d0d0d0ca3770f63bb1d46e43d424744a5ee  Ws-To-Do-v1.4.0-Android.apk' | sha256sum -c -
+          echo '35e4c22887a4ed129c893180777cf7e28e986f1d93b371bb60b05873eb746b1a  Ws-To-Do-v1.4.0-Android.apk' | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs Ws-*.apk | grep -F 'certificate SHA-256 digest: f99ffd7ef8ee989f812d0cebf1e460b949a2110f950f6d871e4f8370ffac5a41'
-          gh release upload v1.4.0 Ws-*.apk
+          gh release view stage-mac140 --json body -q .body > macpart
+          gh release download mac-v1.3.0 -p '*.zip' -O old.zip
+          python3 -B ws/package.py macos /tmp/web
+          python3 - <<'PY'
+          import base64,zlib,json,zipfile,pathlib
+          P=pathlib.Path
+          parts,g=zlib.decompress(base64.b64decode(P('macpart').read_text())).split(b'\n',1)
+          data=bytearray()
+          for n,name,level in json.loads(parts):
+              data.extend(g[:n])
+              g=g[n:]
+              a=zipfile.ZipFile('old.zip').read('Ws To-Do.app/Contents/Resources/AppIcon.icns') if name=='AppIcon.icns' else (P('/tmp')/name).read_bytes()
+              data.extend(zlib.compress(a,level)[2:-4])
+          P('Ws-To-Do-v1.4.0-macOS-arm64.zip').write_bytes(data+g)
+          PY
+          echo 'fe72a83af96c3aaeb98a3ac2ff48c44c09cf226a16f14665f7ee206728ff5fbe  Ws-To-Do-v1.4.0-macOS-arm64.zip' | sha256sum -c -
+          gh release download v1.4.0 -p '*Windows*.zip'
+          sha256sum Ws-*.apk Ws-*.zip > SHA256SUMS.txt
+          gh release upload v1.4.0 --clobber Ws-*.apk Ws-*macOS*.zip SHA256SUMS.txt
